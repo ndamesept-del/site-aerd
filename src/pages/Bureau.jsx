@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, setToken, estConnecte, setTokenCaravanes, estConnecteCaravanes, setTokenCartes, estConnecteCartes, setTokenBudget, estConnecteBudget } from '../api.js'
 import BureauDashboard from './BureauDashboard.jsx'
 import BureauMembres from './BureauMembres.jsx'
+import BureauParrainage from './BureauParrainage.jsx'
 import BureauCartes from './BureauCartes.jsx'
 import BureauChauffeurs from './BureauChauffeurs.jsx'
 import BureauCaravanes from './BureauCaravanes.jsx'
@@ -198,7 +199,7 @@ export default function Bureau({ aller }) {
   const [caravanesConnecte, setCaravanesConnecte] = useState(estConnecteCaravanes())
   const [cartesConnecte, setCartesConnecte] = useState(estConnecteCartes())
   const [budgetConnecte, setBudgetConnecte] = useState(estConnecteBudget())
-  const [onglet, setOnglet] = useState('tableau') // tableau | membres | cartes | chauffeurs | caravanes | bureau | cotisations | dons | budget
+  const [onglet, setOnglet] = useState('tableau') // tableau | membres | parrainage | cartes | chauffeurs | caravanes | bureau | cotisations | dons | budget
 
   const quitter = () => {
     setToken(null)
@@ -265,6 +266,13 @@ export default function Bureau({ aller }) {
           <button type="button" className={onglet === 'membres' ? 'actif' : ''} onClick={() => setOnglet('membres')}>
             Membres
           </button>
+          <button
+            type="button"
+            className={onglet === 'parrainage' ? 'actif' : ''}
+            onClick={() => setOnglet('parrainage')}
+          >
+            Parrainage
+          </button>
           <button type="button" className={onglet === 'cartes' ? 'actif' : ''} onClick={() => setOnglet('cartes')}>
             Cartes de membres
           </button>
@@ -314,6 +322,7 @@ export default function Bureau({ aller }) {
 
         {onglet === 'tableau' && <BureauDashboard allerOnglet={setOnglet} onDeconnecte={quitterBureau} />}
         {onglet === 'membres' && <BureauMembres />}
+        {onglet === 'parrainage' && <BureauParrainage />}
         {onglet === 'cartes' &&
           (cartesConnecte ? (
             <BureauCartes onAccesRefuse={quitterCartes} />

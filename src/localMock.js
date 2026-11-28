@@ -419,6 +419,55 @@ export const local = {
       return { membre }
     }
 
+    if (nom === 'parrainage') {
+      exigerAuth(opts)
+      const projeter = (m) => {
+        const parrain = m.parrain_telephone
+          ? etat.membres.find(
+              (x) => String(x.telephone).replace(/\s/g, '') === String(m.parrain_telephone).replace(/\s/g, '')
+            )
+          : null
+        return {
+          id: m.id,
+          prenom: m.prenom,
+          nom: m.nom,
+          telephone: m.telephone,
+          ufr_departement: m.ufr_departement,
+          niveau: m.niveau,
+          parrain_telephone: m.parrain_telephone || null,
+          parrain_prenom: parrain ? parrain.prenom : null,
+          parrain_nom: parrain ? parrain.nom : null
+        }
+      }
+      if ((opts.methode || 'GET') === 'GET') {
+        const liste = [...etat.membres].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
+        return { membres: liste.map(projeter) }
+      }
+      const filleul = etat.membres.find((m) => m.id === Number(corps.filleul_id || corps.id))
+      if (!filleul) erreur('Filleul introuvable.')
+      if (corps.action === 'retirer') {
+        filleul.parrain_telephone = null
+        sauver(etat)
+        return { membre: projeter(filleul) }
+      }
+      if (corps.action === 'definir') {
+        const telPropre = nettoyerTexte(corps.parrain_telephone).replace(/\s/g, '')
+        if (!telPropre) erreur('Choisis un parrain dans la liste.')
+        const parrain = etat.membres.find((x) => String(x.telephone).replace(/\s/g, '') === telPropre)
+        if (!parrain) erreur('Ce parrain n’est pas dans la liste des membres.')
+        if (String(parrain.telephone).replace(/\s/g, '') === String(filleul.telephone).replace(/\s/g, '')) {
+          erreur('Un membre ne peut pas être son propre parrain.')
+        }
+        filleul.parrain_telephone = parrain.telephone
+        sauver(etat)
+        return {
+          membre: projeter(filleul),
+          parrain: { prenom: parrain.prenom, nom: parrain.nom, telephone: parrain.telephone }
+        }
+      }
+      erreur('Action inconnue.')
+    }
+
     if (nom === 'chauffeurs') {
       exigerAuth(opts)
       if ((opts.methode || 'GET') === 'GET') {
@@ -785,6 +834,38 @@ export const local = {
           carte_paiement_declare: !!m.carte_paiement_declare,
           ufr_departement: m.ufr_departement,
           niveau: m.niveau
+        }))
+      return { membres: trouves }
+    }
+
+    if (nom === 'mon-parrain') {
+      // Recherche par nom, comme « Ma carte ». On renvoie le parrain
+      // (prénom, nom, téléphone) ou parrain null si aucun parrain
+      // n'est attribué. Ni le numéro du filleul, ni le numéro du
+      // parent, ni le statut boursier ne sortent.
+      const prenom = nettoyerTexte(corps.prenom).toLowerCase()
+      const nomRecherche = nettoyerTexte(corps.nom).toLowerCase()
+      if (prenom.length < 2 || nomRecherche.length < 2) erreur('Écris ton prénom et ton nom en entier.')
+      const trouverParrain = (m) => {
+        if (!m.parrain_telephone) return null
+        const telPropre = String(m.parrain_telephone).replace(/\s/g, '')
+        const p = etat.membres.find((x) => String(x.telephone).replace(/\s/g, '') === telPropre)
+        return p ? { prenom: p.prenom, nom: p.nom, telephone: p.telephone } : null
+      }
+      const trouves = etat.membres
+        .filter(
+          (m) =>
+            String(m.prenom).toLowerCase().includes(prenom) &&
+            String(m.nom).toLowerCase().includes(nomRecherche)
+        )
+        .slice(0, 10)
+        .map((m) => ({
+          id: m.id,
+          prenom: m.prenom,
+          nom: m.nom,
+          ufr_departement: m.ufr_departement,
+          niveau: m.niveau,
+          parrain: trouverParrain(m)
         }))
       return { membres: trouves }
     }

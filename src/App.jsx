@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Accueil from './pages/Accueil.jsx'
 import MaCarte from './pages/MaCarte.jsx'
+import MonParrain from './pages/MonParrain.jsx'
 import VerifierCarte from './pages/VerifierCarte.jsx'
 import CaravanesPubliques from './pages/CaravanesPubliques.jsx'
 import CotisationsDons from './pages/CotisationsDons.jsx'
@@ -16,6 +17,7 @@ const CHEMINS = {
   '/': 'accueil',
   '/index.html': 'accueil',
   '/ma-carte': 'carte',
+  '/mon-parrain': 'parrain',
   '/verifier-carte': 'verifier',
   '/caravanes': 'caravanes',
   '/cotisations-dons': 'cotisations',
@@ -27,6 +29,7 @@ const CHEMINS = {
 const ADRESSES = {
   accueil: '/',
   carte: '/ma-carte',
+  parrain: '/mon-parrain',
   verifier: '/verifier-carte',
   caravanes: '/caravanes',
   cotisations: '/cotisations-dons',
@@ -89,6 +92,9 @@ export default function App() {
               <span className="etiquette-longue">Ma carte de membre</span>
               <span className="etiquette-courte">Ma carte</span>
             </button>
+            <button type="button" className={page === 'parrain' ? 'actif' : ''} onClick={() => aller('parrain')}>
+              Mon parrain
+            </button>
             <button type="button" className={page === 'caravanes' ? 'actif' : ''} onClick={() => aller('caravanes')}>
               Caravanes
             </button>
@@ -118,6 +124,7 @@ export default function App() {
       <main>
         {page === 'accueil' && <Accueil aller={aller} />}
         {page === 'carte' && <MaCarte />}
+        {page === 'parrain' && <MonParrain />}
         {page === 'verifier' && <VerifierCarte />}
         {page === 'caravanes' && <CaravanesPubliques />}
         {page === 'cotisations' && <CotisationsDons />}

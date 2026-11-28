@@ -120,6 +120,7 @@ export const api = {
   // Public
   caravanesPubliques: () => appel('caravanes'),
   maCarte: (donnees) => appel('ma-carte', { methode: 'POST', corps: donnees }),
+  monParrain: (donnees) => appel('mon-parrain', { methode: 'POST', corps: donnees }),
   inscrire: (donnees) => appel('inscriptions', { methode: 'POST', corps: { action: 'inscrire', ...donnees } }),
   desister: (donnees) => appel('inscriptions', { methode: 'POST', corps: { action: 'desister', ...donnees } }),
 
@@ -143,6 +144,11 @@ export const api = {
   caravanesBureau: () => appel('caravanes', { auth: true, caravanes: true, params: { details: '1' } }),
   creerCaravane: (donnees) => appel('caravanes', { methode: 'POST', corps: donnees, auth: true, caravanes: true }),
   membres: (q = '') => appel('membres', { auth: true, params: q ? { q } : null }),
+  parrainageListe: () => appel('parrainage', { auth: true }),
+  definirParrain: (filleul_id, parrain_telephone) =>
+    appel('parrainage', { methode: 'POST', corps: { action: 'definir', filleul_id, parrain_telephone }, auth: true }),
+  retirerParrain: (filleul_id) =>
+    appel('parrainage', { methode: 'POST', corps: { action: 'retirer', filleul_id }, auth: true }),
   ajouterMembre: (donnees) => appel('membres', { methode: 'POST', corps: donnees, auth: true }),
   modifierMembre: (donnees) => appel('membres', { methode: 'PUT', corps: donnees, auth: true }),
   chauffeurs: (q = '') => appel('chauffeurs', { auth: true, params: q ? { q } : null }),

@@ -42,6 +42,13 @@ CREATE TABLE IF NOT EXISTS membres (
   -- pour que le trésorier le valide directement. La validation remet
   -- cette case à faux.
   carte_paiement_declare BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Parrainage (v23) : le bureau attribue un parrain à chaque nouveau
+  -- membre. La colonne contient le numéro de téléphone du parrain
+  -- (identifiant unique dans la table), pas son nom, pour éviter les
+  -- homonymes. Un parrain peut avoir plusieurs filleuls. NULL = pas
+  -- encore de parrain attribué. Ne pas confondre avec la colonne
+  -- « ancien » de la table bureau (anciens membres du bureau).
+  parrain_telephone TEXT,
   exemple BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -50,6 +57,7 @@ CREATE TABLE IF NOT EXISTS membres (
 --   ALTER TABLE membres ADD COLUMN IF NOT EXISTS numero_carte TEXT UNIQUE;
 --   ALTER TABLE membres ADD COLUMN IF NOT EXISTS carte_payee BOOLEAN NOT NULL DEFAULT FALSE;
 --   ALTER TABLE membres ADD COLUMN IF NOT EXISTS carte_paiement_declare BOOLEAN NOT NULL DEFAULT FALSE;
+--   ALTER TABLE membres ADD COLUMN IF NOT EXISTS parrain_telephone TEXT;
 
 -- Si la table membres existe déjà sans la colonne « boursier »,
 -- ajoute-la avec :
