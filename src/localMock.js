@@ -443,6 +443,44 @@ export const local = {
         const liste = [...etat.membres].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
         return { membres: liste.map(projeter) }
       }
+      // Tirage au sort (loterie équilibrée) : on enregistre d'un coup
+      // les paires fabriquées par tirerAuSort. On vérifie toutes les
+      // paires d'abord, puis on enregistre tout : soit tout est
+      // enregistré, soit rien.
+      if (corps.action === 'generer') {
+        const paires = corps.paires
+        if (!Array.isArray(paires) || paires.length === 0) erreur('Aucune paire à enregistrer.')
+        const verifiees = paires.map((paire) => {
+          const filleul = etat.membres.find((m) => m.id === Number(paire.filleul_id || paire.id))
+          if (!filleul) erreur('Filleul introuvable.')
+          const telPropre = nettoyerTexte(paire.parrain_telephone).replace(/\s/g, '')
+          if (!telPropre) erreur('Choisis un parrain dans la liste.')
+          const parrain = etat.membres.find((x) => String(x.telephone).replace(/\s/g, '') === telPropre)
+          if (!parrain) erreur('Ce parrain n’est pas dans la liste des membres.')
+          if (String(parrain.telephone).replace(/\s/g, '') === String(filleul.telephone).replace(/\s/g, '')) {
+            erreur('Un membre ne peut pas être son propre parrain.')
+          }
+          // Seuls les membres en L1 peuvent avoir un parrain.
+          if (filleul.niveau !== 'L1') erreur('Seuls les membres en L1 peuvent avoir un parrain.')
+          if (!['L2', 'L3', 'M1', 'M2'].includes(parrain.niveau)) {
+            erreur('Le parrain doit être en L2, L3, M1 ou M2.')
+          }
+          return { filleul, parrain }
+        })
+        const enregistrees = verifiees.map(({ filleul, parrain }) => {
+          filleul.parrain_telephone = parrain.telephone
+          return {
+            filleul_id: filleul.id,
+            filleul_prenom: filleul.prenom,
+            filleul_nom: filleul.nom,
+            parrain_prenom: parrain.prenom,
+            parrain_nom: parrain.nom,
+            parrain_telephone: parrain.telephone
+          }
+        })
+        sauver(etat)
+        return { paires: enregistrees }
+      }
       const filleul = etat.membres.find((m) => m.id === Number(corps.filleul_id || corps.id))
       if (!filleul) erreur('Filleul introuvable.')
       if (corps.action === 'retirer') {
@@ -455,9 +493,15 @@ export const local = {
         if (!telPropre) erreur('Choisis un parrain dans la liste.')
         const parrain = etat.membres.find((x) => String(x.telephone).replace(/\s/g, '') === telPropre)
         if (!parrain) erreur('Ce parrain n’est pas dans la liste des membres.')
+        // Les parrains sont en L2, L3, M1 ou M2 : les L1 sont des filleuls.
+        if (!['L2', 'L3', 'M1', 'M2'].includes(parrain.niveau)) {
+          erreur('Le parrain doit être en L2, L3, M1 ou M2.')
+        }
         if (String(parrain.telephone).replace(/\s/g, '') === String(filleul.telephone).replace(/\s/g, '')) {
           erreur('Un membre ne peut pas être son propre parrain.')
         }
+        // Seuls les membres en L1 peuvent avoir un parrain.
+        if (filleul.niveau !== 'L1') erreur('Seuls les membres en L1 peuvent avoir un parrain.')
         filleul.parrain_telephone = parrain.telephone
         sauver(etat)
         return {

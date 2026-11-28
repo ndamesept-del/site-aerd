@@ -149,6 +149,8 @@ export const api = {
     appel('parrainage', { methode: 'POST', corps: { action: 'definir', filleul_id, parrain_telephone }, auth: true }),
   retirerParrain: (filleul_id) =>
     appel('parrainage', { methode: 'POST', corps: { action: 'retirer', filleul_id }, auth: true }),
+  genererParrainage: (paires) =>
+    appel('parrainage', { methode: 'POST', corps: { action: 'generer', paires }, auth: true }),
   ajouterMembre: (donnees) => appel('membres', { methode: 'POST', corps: donnees, auth: true }),
   modifierMembre: (donnees) => appel('membres', { methode: 'PUT', corps: donnees, auth: true }),
   chauffeurs: (q = '') => appel('chauffeurs', { auth: true, params: q ? { q } : null }),
