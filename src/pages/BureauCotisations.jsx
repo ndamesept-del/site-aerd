@@ -17,6 +17,7 @@ export default function BureauCotisations() {
   const [actionEnCours, setActionEnCours] = useState(null)
   // Confirmation en pop-up : { membre, statut } ou null
   const [aConfirmer, setAConfirmer] = useState(null)
+  const [recherche, setRecherche] = useState('')
 
   const charger = async (moisChoisi) => {
     setErreur('')
@@ -103,6 +104,19 @@ export default function BureauCotisations() {
     }
   }
 
+  const sansAccents = (texte) =>
+    String(texte || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim()
+  const terme = sansAccents(recherche)
+  const membresFiltres = terme
+    ? membres.filter((m) =>
+        sansAccents(m.prenom + ' ' + m.nom + ' ' + m.telephone).includes(terme)
+      )
+    : membres
+
   return (
     <div>
       <h3>Cotisations du volet social</h3>
@@ -172,10 +186,34 @@ export default function BureauCotisations() {
       </form>
 
       <h3 style={{ marginTop: 20 }}>Membres — {formatMois(mois)}</h3>
+      <div className="grille-champs">
+        <div className="champ">
+          <label htmlFor="cotisations-recherche">Rechercher un membre</label>
+          <input
+            id="cotisations-recherche"
+            type="search"
+            value={recherche}
+            onChange={(e) => setRecherche(e.target.value)}
+            placeholder="Nom, prénom ou numéro de téléphone"
+          />
+          {recherche && (
+            <p className="aide">
+              {membresFiltres.length} membre{membresFiltres.length > 1 ? 's' : ''} trouvé
+              {membresFiltres.length > 1 ? 's' : ''} pour « {recherche} ».{' '}
+              <button type="button" className="bouton-discret" onClick={() => setRecherche('')}>
+                Effacer la recherche
+              </button>
+            </p>
+          )}
+        </div>
+      </div>
       {charge && <p className="chargement">Chargement…</p>}
       {!charge && membres.length === 0 && <p className="vide">Aucun membre pour le moment.</p>}
+      {!charge && membres.length > 0 && membresFiltres.length === 0 && (
+        <p className="vide">Aucun membre trouvé pour « {recherche} ». Vérifie l’orthographe du nom.</p>
+      )}
       {!charge &&
-        membres.map((m) => (
+        membresFiltres.map((m) => (
           <div className="rangee" key={m.id}>
             <div className="nom">
               {m.prenom} {m.nom}{' '}
