@@ -143,6 +143,7 @@ export const api = {
   stats: () => appel('stats', { auth: true }),
   caravanesBureau: () => appel('caravanes', { auth: true, caravanes: true, params: { details: '1' } }),
   creerCaravane: (donnees) => appel('caravanes', { methode: 'POST', corps: donnees, auth: true, caravanes: true }),
+  supprimerCaravane: (id) => appel('caravanes', { methode: 'DELETE', corps: { id }, auth: true, caravanes: true }),
   membres: (q = '') => appel('membres', { auth: true, params: q ? { q } : null }),
   parrainageListe: () => appel('parrainage', { auth: true }),
   definirParrain: (filleul_id, parrain_telephone) =>

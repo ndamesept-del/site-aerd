@@ -133,6 +133,7 @@ function avecChauffeur(etat, c) {
     lieu_depart: c.lieu_depart || null,
     numero_wave_responsable: c.numero_wave_responsable,
     montant_fcfa: c.montant_fcfa == null ? null : Number(c.montant_fcfa),
+    nombre_places: c.nombre_places == null ? null : Number(c.nombre_places),
     exemple: !!c.exemple,
     chauffeur: ch ? { prenom: ch.prenom, nom: ch.nom, telephone: ch.telephone } : null
   }
@@ -140,9 +141,14 @@ function avecChauffeur(etat, c) {
 
 function compter(etat, caravane_id) {
   const liste = etat.inscriptions.filter((i) => i.caravane_id === caravane_id && i.statut !== 'désisté')
+  const caravane = etat.caravanes.find((c) => c.id === caravane_id)
   return {
     inscrits: liste.length,
-    payes: liste.filter((i) => i.statut === 'payé').length
+    payes: liste.filter((i) => i.statut === 'payé').length,
+    places_restantes:
+      !caravane || caravane.nombre_places == null
+        ? null
+        : Math.max(0, Number(caravane.nombre_places) - liste.length)
   }
 }
 
@@ -245,6 +251,15 @@ export const local = {
             }))
         }
       }
+      if ((opts.methode || 'GET') === 'DELETE') {
+        exigerAuthCaravanes(opts)
+        const idSupp = Number(corps.id)
+        if (!etat.caravanes.some((c) => c.id === idSupp)) erreur('Caravane introuvable.')
+        etat.caravanes = etat.caravanes.filter((c) => c.id !== idSupp)
+        etat.inscriptions = etat.inscriptions.filter((i) => i.caravane_id !== idSupp)
+        sauver(etat)
+        return { ok: true }
+      }
       // POST : créer une caravane (mot de passe caravanes)
       exigerAuthCaravanes(opts)
       const date_depart = nettoyerTexte(corps.date_depart)
@@ -257,6 +272,11 @@ export const local = {
       if (!date_depart || !destination || !numero_wave) erreur('Date, destination et numéro Wave sont obligatoires.')
       if (montant_fcfa != null && (!Number.isFinite(montant_fcfa) || montant_fcfa < 0)) {
         erreur('Le montant doit être un nombre positif, en FCFA.')
+      }
+      const nombre_places =
+        corps.nombre_places === '' || corps.nombre_places == null ? null : Math.trunc(Number(corps.nombre_places))
+      if (nombre_places != null && (!Number.isFinite(nombre_places) || nombre_places < 1)) {
+        erreur('Le nombre de places doit être un nombre entier positif, ou vide pour illimité.')
       }
       let chauffeur_id = corps.chauffeur_id ? Number(corps.chauffeur_id) : null
       if (corps.nouveau_chauffeur && nettoyerTexte(corps.nouveau_chauffeur.nom)) {
@@ -272,7 +292,7 @@ export const local = {
         })
       }
       const id = etat.seq.caravane++
-      etat.caravanes.push({ id, date_depart, heure_depart, destination, lieu_depart: lieu_depart || null, chauffeur_id, numero_wave_responsable: numero_wave, montant_fcfa, exemple: false })
+      etat.caravanes.push({ id, date_depart, heure_depart, destination, lieu_depart: lieu_depart || null, chauffeur_id, numero_wave_responsable: numero_wave, montant_fcfa, nombre_places, exemple: false })
       sauver(etat)
       return { caravane: avecChauffeur(etat, etat.caravanes.find((c) => c.id === id)) }
     }
@@ -293,6 +313,9 @@ export const local = {
           (i) => i.caravane_id === caravane_id && i.telephone === telephone && i.statut !== 'désisté'
         )
         if (existante) erreur('Ce numéro est déjà inscrit à cette caravane.')
+        if (caravane.nombre_places != null && compter(etat, caravane_id).inscrits >= Number(caravane.nombre_places)) {
+          erreur('Caravane complète : toutes les places sont prises. Contacte le bureau si tu as un problème.')
+        }
         const ancienne = etat.inscriptions.find(
           (i) => i.caravane_id === caravane_id && i.telephone === telephone && i.statut === 'désisté'
         )

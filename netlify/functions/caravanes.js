@@ -7,7 +7,7 @@
 //   Avec ?details=1 et le jeton caravanes : toutes les caravanes, avec la liste des inscriptions.
 // POST /.netlify/functions/caravanes  (jeton caravanes)
 //   Créer une caravane : { date_depart, destination, lieu_depart?,
-//   numero_wave_responsable, montant_fcfa? , chauffeur_id? ,
+//   numero_wave_responsable, montant_fcfa?, nombre_places? (null = illimité), chauffeur_id? ,
 //   nouveau_chauffeur? { prenom, nom, telephone } }
 import { getPool, reponse, erreur, pasDeBase, lireCorps, nettoyerTexte } from './db.js'
 import { jetonCaravanesValide, nonAutoriseCaravanes } from './auth.js'
@@ -40,6 +40,7 @@ function avecChauffeur(ligne) {
     lieu_depart: ligne.lieu_depart || null,
     numero_wave_responsable: ligne.numero_wave_responsable,
     montant_fcfa: ligne.montant_fcfa == null ? null : Number(ligne.montant_fcfa),
+    nombre_places: ligne.nombre_places == null ? null : Number(ligne.nombre_places),
     exemple: !!ligne.exemple,
     chauffeur: ligne.chauffeur_id
       ? { prenom: ligne.ch_prenom, nom: ligne.ch_nom, telephone: ligne.ch_telephone }
@@ -71,7 +72,9 @@ export async function handler(event) {
           const caravane = avecChauffeur(ligne)
           caravanes.push({
             ...caravane,
-            inscriptions: ins.rows.map((i) => ({ ...i }))
+            inscriptions: ins.rows.map((i) => ({ ...i })),
+            inscrits: ins.rows.filter((i) => i.statut !== 'désisté').length,
+            places_restantes: caravane.nombre_places == null ? null : Math.max(0, caravane.nombre_places - ins.rows.filter((i) => i.statut !== 'désisté').length)
           })
         }
         return reponse(200, { caravanes })
@@ -105,6 +108,7 @@ export async function handler(event) {
           ...avecChauffeur(ligne),
           inscrits: Number(ligne.inscrits),
           payes: Number(ligne.payes),
+          places_restantes: ligne.nombre_places == null ? null : Math.max(0, Number(ligne.nombre_places) - Number(ligne.inscrits)),
           inscrits_liste: parCaravane[ligne.id] || []
         }))
       })
@@ -132,6 +136,13 @@ export async function handler(event) {
     if (montant_fcfa != null && (!Number.isFinite(montant_fcfa) || montant_fcfa < 0)) {
       return erreur('Le montant doit être un nombre positif, en FCFA.', 400)
     }
+    const nombre_places =
+      corps.nombre_places === '' || corps.nombre_places == null
+        ? null
+        : Math.trunc(Number(corps.nombre_places))
+    if (nombre_places != null && (!Number.isFinite(nombre_places) || nombre_places < 1)) {
+      return erreur('Le nombre de places doit être un nombre entier positif, ou vide pour illimité.', 400)
+    }
     try {
       let chauffeur_id = corps.chauffeur_id ? Number(corps.chauffeur_id) : null
       if (corps.nouveau_chauffeur && nettoyerTexte(corps.nouveau_chauffeur.nom)) {
@@ -146,14 +157,31 @@ export async function handler(event) {
         chauffeur_id = ins.rows[0].id
       }
       const res = await pool.query(
-        `INSERT INTO caravanes (date_depart, heure_depart, destination, lieu_depart, chauffeur_id, numero_wave_responsable, montant_fcfa)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [date_depart, heure_depart, destination, lieu_depart || null, chauffeur_id, numero_wave, montant_fcfa]
+        `INSERT INTO caravanes (date_depart, heure_depart, destination, lieu_depart, chauffeur_id, numero_wave_responsable, montant_fcfa, nombre_places)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [date_depart, heure_depart, destination, lieu_depart || null, chauffeur_id, numero_wave, montant_fcfa, nombre_places]
       )
       return reponse(201, { caravane_id: res.rows[0].id })
     } catch (e) {
       console.error(e)
       return erreur('Impossible de créer cette caravane.')
+    }
+  }
+
+  if (event.httpMethod === 'DELETE') {
+    if (!jetonCaravanesValide(event)) return nonAutoriseCaravanes()
+    const corps = lireCorps(event)
+    const id = Number(corps.id)
+    if (!id) return erreur('Caravane introuvable.', 400)
+    try {
+      // Les inscriptions liées sont supprimées automatiquement
+      // (ON DELETE CASCADE dans le schéma).
+      const res = await pool.query('DELETE FROM caravanes WHERE id = $1 RETURNING id', [id])
+      if (res.rows.length === 0) return erreur('Caravane introuvable.', 404)
+      return reponse(200, { ok: true })
+    } catch (e) {
+      console.error(e)
+      return erreur('Impossible de supprimer cette caravane.')
     }
   }
 

@@ -85,9 +85,15 @@ CREATE TABLE IF NOT EXISTS caravanes (
   chauffeur_id INTEGER REFERENCES chauffeurs(id) ON DELETE SET NULL,
   numero_wave_responsable TEXT NOT NULL,
   montant_fcfa INTEGER,
+  nombre_places INTEGER CHECK (nombre_places IS NULL OR nombre_places > 0),
   exemple BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Nombre de places de la caravane (v25) : NULL = illimité (anciennes
+-- caravanes). Quand les inscriptions actives atteignent ce nombre,
+-- plus personne ne peut s'inscrire. Si la table existe déjà :
+--   ALTER TABLE caravanes ADD COLUMN IF NOT EXISTS nombre_places INTEGER CHECK (nombre_places IS NULL OR nombre_places > 0);
 
 -- Règle des désistements : on ne peut plus se désister quand il reste
 -- moins de 24 heures avant le départ (date_depart + heure_depart).

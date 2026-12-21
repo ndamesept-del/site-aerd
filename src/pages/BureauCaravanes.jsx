@@ -19,6 +19,7 @@ function FormulaireCaravane({ chauffeurs, onCree, onAnnuler }) {
     lieu_depart: '',
     numero_wave_responsable: '',
     montant_fcfa: '',
+    nombre_places: '',
     chauffeur_id: '',
     nouveau_chauffeur: false,
     nc_prenom: '',
@@ -51,7 +52,8 @@ function FormulaireCaravane({ chauffeurs, onCree, onAnnuler }) {
         destination: form.destination,
         lieu_depart: form.lieu_depart,
         numero_wave_responsable: normaliserTelephone(form.numero_wave_responsable),
-        montant_fcfa: form.montant_fcfa === '' ? null : Number(form.montant_fcfa)
+        montant_fcfa: form.montant_fcfa === '' ? null : Number(form.montant_fcfa),
+        nombre_places: form.nombre_places === '' ? null : Number(form.nombre_places)
       }
       if (form.nouveau_chauffeur) {
         donnees.nouveau_chauffeur = {
@@ -132,6 +134,19 @@ function FormulaireCaravane({ chauffeurs, onCree, onAnnuler }) {
           <p className="aide">Ce montant s’affiche sur le site public, à côté du numéro de paiement.</p>
         </div>
         <div className="champ">
+          <label htmlFor="car-places">Nombre de places</label>
+          <input
+            id="car-places"
+            type="number"
+            min="1"
+            step="1"
+            value={form.nombre_places}
+            onChange={changer('nombre_places')}
+            placeholder="Ex : 30"
+          />
+          <p className="aide">Quand les inscriptions atteignent ce nombre, plus personne ne peut s’inscrire. Laisse vide pour un nombre de places illimité.</p>
+        </div>
+        <div className="champ">
           <label htmlFor="car-chauffeur">Chauffeur</label>
           <select
             id="car-chauffeur"
@@ -197,6 +212,7 @@ export default function BureauCaravanes({ onAccesRefuse }) {
   const [actionEnCours, setActionEnCours] = useState(null)
   // Confirmation en pop-up : { inscription, action: 'paye' | 'retirer' } ou null
   const [aConfirmer, setAConfirmer] = useState(null)
+  const [caravaneASupprimer, setCaravaneASupprimer] = useState(null)
 
   const charger = async () => {
     setErreur('')
@@ -254,6 +270,23 @@ export default function BureauCaravanes({ onAccesRefuse }) {
     } finally {
       setActionEnCours(null)
     }
+  }
+
+  const confirmerSuppression = async () => {
+    if (!caravaneASupprimer) return
+    setErreur('')
+    setMessage('')
+    setActionEnCours('supprimer-' + caravaneASupprimer.id)
+    try {
+      await api.supprimerCaravane(caravaneASupprimer.id)
+      setMessage('Caravane supprimée : ' + caravaneASupprimer.destination + ', le ' + formatDate(caravaneASupprimer.date_depart) + '.')
+      setCaravaneASupprimer(null)
+      charger()
+    } catch (err) {
+      if (err.status === 401 && onAccesRefuse) { onAccesRefuse(); return }
+      setErreur(err.message || 'Impossible de supprimer cette caravane.')
+      setCaravaneASupprimer(null)
+    } finally { setActionEnCours(null) }
   }
 
   return (
@@ -325,6 +358,27 @@ export default function BureauCaravanes({ onAccesRefuse }) {
         </Modale>
       )}
 
+      {caravaneASupprimer && (
+        <Modale titre="Supprimer cette caravane" onFermer={() => setCaravaneASupprimer(null)}>
+          <p>
+            Supprimer définitivement la caravane <strong>{caravaneASupprimer.destination}</strong> du{' '}
+            <strong>{formatDate(caravaneASupprimer.date_depart)}</strong> à {formatHeure(caravaneASupprimer.heure_depart)} ?
+          </p>
+          <p>
+            {(caravaneASupprimer.inscriptions || []).filter((i) => i.statut !== 'désisté').length} inscription(s) active(s)
+            seront aussi supprimées. Cette action est définitive, on ne peut pas revenir en arrière.
+          </p>
+          <div className="actions">
+            <button type="button" className="bouton bouton-plein bouton-danger" disabled={!!actionEnCours} onClick={confirmerSuppression}>
+              {actionEnCours ? 'Suppression…' : 'Oui, supprimer la caravane'}
+            </button>
+            <button type="button" className="bouton bouton-secondaire bouton-plein" onClick={() => setCaravaneASupprimer(null)}>
+              Annuler
+            </button>
+          </div>
+        </Modale>
+      )}
+
       <div style={{ marginTop: 20 }}>
         {charge && <p className="chargement">Chargement…</p>}
         {!charge && caravanes.length === 0 && (
@@ -372,6 +426,13 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                     <strong className="montant">{formatMontant(c.montant_fcfa)} par place</strong>
                   </p>
                 )}
+                {c.nombre_places != null && (
+                  <p className="ligne">
+                    <span className="etiquette">Places :</span>{' '}
+                    <strong>{actifs.length} / {c.nombre_places}</strong>
+                    {actifs.length >= c.nombre_places ? ' — Caravane complète' : ' — ' + (c.nombre_places - actifs.length) + ' place(s) restante(s)'}
+                  </p>
+                )}
                 <p className="compteurs">
                   <span>
                     <strong>{actifs.length}</strong> inscrit(s)
@@ -383,6 +444,17 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                     <strong>{actifs.length - payes}</strong> en attente de paiement
                   </span>
                 </p>
+
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="bouton bouton-secondaire bouton-plein bouton-danger"
+                    disabled={actionEnCours === 'supprimer-' + c.id}
+                    onClick={() => setCaravaneASupprimer(c)}
+                  >
+                    Supprimer cette caravane
+                  </button>
+                </div>
 
                 <h3 style={{ marginTop: 16 }}>Liste des inscrits</h3>
                 {actifs.length === 0 && <p className="vide">Personne n’est inscrit pour le moment.</p>}

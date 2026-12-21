@@ -166,6 +166,14 @@ function CarteCaravane({ caravane, recharger }) {
 
   // Règle : plus de désistement quand il reste moins de 24 h avant le départ.
   const desistementPossible = desistementOuvert(caravane)
+  const complete =
+    caravane.nombre_places != null && Number(caravane.inscrits) >= Number(caravane.nombre_places)
+  const placesRestantes =
+    caravane.nombre_places == null
+      ? null
+      : caravane.places_restantes != null
+        ? Number(caravane.places_restantes)
+        : Math.max(0, Number(caravane.nombre_places) - Number(caravane.inscrits))
 
   const apresInscription = ({ prenom }) => {
     setPrenomInscrit(prenom)
@@ -217,7 +225,19 @@ function CarteCaravane({ caravane, recharger }) {
         <span>
           <strong>{caravane.payes}</strong> payé(s)
         </span>
+        {caravane.nombre_places != null && (
+          <span>
+            <strong>{placesRestantes}</strong> place(s) restante(s) sur {caravane.nombre_places}
+          </span>
+        )}
       </p>
+
+      {complete && (
+        <p className="banniere-ferme">
+          <strong>Caravane complète :</strong> toutes les places sont prises, les inscriptions sont fermées.
+          Contacte le bureau si tu as un problème.
+        </p>
+      )}
 
       <div className="encart-wave">
         <div>{textePaiement(caravane)}</div>
@@ -237,8 +257,13 @@ function CarteCaravane({ caravane, recharger }) {
       )}
 
       <div className="actions">
-        <button type="button" className="bouton bouton-plein" onClick={() => setModale('inscrire')}>
-          S’inscrire à cette caravane
+        <button
+          type="button"
+          className="bouton bouton-plein"
+          disabled={complete}
+          onClick={() => setModale('inscrire')}
+        >
+          {complete ? 'Caravane complète' : 'S’inscrire à cette caravane'}
         </button>
         <button type="button" className="bouton bouton-secondaire bouton-plein" onClick={() => setModale('liste')}>
           Liste des inscrits ({(caravane.inscrits_liste || []).length})

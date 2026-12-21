@@ -58,7 +58,7 @@ export async function handler(event) {
       if (tropRapide(telephone)) {
         return erreur('Trop de tentatives rapprochées. Attends une minute avant de réessayer.', 429)
       }
-      const car = await pool.query('SELECT id FROM caravanes WHERE id = $1', [caravane_id])
+      const car = await pool.query('SELECT id, nombre_places FROM caravanes WHERE id = $1', [caravane_id])
       if (car.rows.length === 0) return erreur('Caravane introuvable.', 404)
       const existante = await pool.query(
         `SELECT id, statut FROM inscriptions
@@ -67,6 +67,17 @@ export async function handler(event) {
       )
       if (existante.rows.length > 0) {
         return erreur('Ce numéro est déjà inscrit à cette caravane.', 400)
+      }
+      // Nombre de places (v25) : NULL = illimité. Si la caravane est
+      // complète, plus personne ne peut s'inscrire.
+      if (car.rows[0].nombre_places != null) {
+        const compte = await pool.query(
+          `SELECT COUNT(*) AS n FROM inscriptions WHERE caravane_id = $1 AND statut <> 'désisté'`,
+          [caravane_id]
+        )
+        if (Number(compte.rows[0].n) >= Number(car.rows[0].nombre_places)) {
+          return erreur('Caravane complète : toutes les places sont prises. Contacte le bureau si tu as un problème.', 400)
+        }
       }
       const ancienne = await pool.query(
         `SELECT id FROM inscriptions
