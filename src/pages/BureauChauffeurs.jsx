@@ -60,6 +60,8 @@ export default function BureauChauffeurs() {
   const [erreur, setErreur] = useState('')
   const [message, setMessage] = useState('')
   const [modaleOuverte, setModaleOuverte] = useState(false)
+  const [chauffeurASupprimer, setChauffeurASupprimer] = useState(null)
+  const [actionEnCours, setActionEnCours] = useState('')
 
   const charger = async (q = recherche) => {
     setErreur('')
@@ -83,6 +85,24 @@ export default function BureauChauffeurs() {
     return () => clearTimeout(delai)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recherche])
+
+  const confirmerSuppression = async () => {
+    if (!chauffeurASupprimer) return
+    setErreur('')
+    setMessage('')
+    setActionEnCours('supprimer-' + chauffeurASupprimer.id)
+    try {
+      await api.supprimerChauffeur(chauffeurASupprimer.id)
+      setMessage('Chauffeur supprimé : ' + chauffeurASupprimer.prenom + ' ' + chauffeurASupprimer.nom + '.')
+      setChauffeurASupprimer(null)
+      charger(recherche)
+    } catch (err) {
+      setErreur(err.message || 'Impossible de supprimer ce chauffeur.')
+      setChauffeurASupprimer(null)
+    } finally {
+      setActionEnCours('')
+    }
+  }
 
   const apresAjout = (nomComplet) => {
     setMessage('Chauffeur ajouté : ' + nomComplet + '.')
@@ -126,6 +146,30 @@ export default function BureauChauffeurs() {
         </Modale>
       )}
 
+      {chauffeurASupprimer && (
+        <Modale titre="Supprimer ce chauffeur" onFermer={() => setChauffeurASupprimer(null)}>
+          <p>
+            Supprimer définitivement le chauffeur{' '}
+            <strong>
+              {chauffeurASupprimer.prenom} {chauffeurASupprimer.nom}
+            </strong>{' '}
+            ({chauffeurASupprimer.telephone}) de l’annuaire ?
+          </p>
+          <p>
+            Les caravanes déjà créées avec lui sont conservées, mais il n’y sera plus désigné comme
+            chauffeur. Cette action est définitive, on ne peut pas revenir en arrière.
+          </p>
+          <div className="actions">
+            <button type="button" className="bouton bouton-plein bouton-danger" disabled={!!actionEnCours} onClick={confirmerSuppression}>
+              {actionEnCours ? 'Suppression…' : 'Oui, supprimer le chauffeur'}
+            </button>
+            <button type="button" className="bouton bouton-secondaire bouton-plein" onClick={() => setChauffeurASupprimer(null)}>
+              Annuler
+            </button>
+          </div>
+        </Modale>
+      )}
+
       <div style={{ marginTop: 20 }}>
         {charge && <p className="chargement">Chargement…</p>}
         {!charge && chauffeurs.length === 0 && (
@@ -141,6 +185,16 @@ export default function BureauChauffeurs() {
               </div>
               <div className="details">
                 <a href={'tel:' + String(c.telephone).replace(/\s/g, '')}>{c.telephone}</a>
+              </div>
+              <div className="actions-ligne">
+                <button
+                  type="button"
+                  className="bouton bouton-secondaire bouton-danger"
+                  disabled={actionEnCours === 'supprimer-' + c.id}
+                  onClick={() => setChauffeurASupprimer(c)}
+                >
+                  Supprimer ce chauffeur
+                </button>
               </div>
             </div>
           ))}

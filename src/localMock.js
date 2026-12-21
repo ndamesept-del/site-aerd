@@ -550,6 +550,19 @@ export const local = {
         }
         return { chauffeurs: liste }
       }
+      if ((opts.methode || 'GET') === 'DELETE') {
+        const id = Number(corps.id)
+        const avant = etat.chauffeurs.length
+        etat.chauffeurs = etat.chauffeurs.filter((c) => c.id !== id)
+        if (etat.chauffeurs.length === avant) erreur('Chauffeur introuvable.')
+        // Comme en base (ON DELETE SET NULL) : les caravanes liées
+        // sont conservées, sans chauffeur désigné.
+        for (const c of etat.caravanes) {
+          if (c.chauffeur_id === id) c.chauffeur_id = null
+        }
+        sauver(etat)
+        return { ok: true }
+      }
       const chauffeur = {
         id: etat.seq.chauffeur++,
         prenom: nettoyerTexte(corps.prenom),

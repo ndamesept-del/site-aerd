@@ -156,6 +156,7 @@ export const api = {
   modifierMembre: (donnees) => appel('membres', { methode: 'PUT', corps: donnees, auth: true }),
   chauffeurs: (q = '') => appel('chauffeurs', { auth: true, params: q ? { q } : null }),
   ajouterChauffeur: (donnees) => appel('chauffeurs', { methode: 'POST', corps: donnees, auth: true }),
+  supprimerChauffeur: (id) => appel('chauffeurs', { methode: 'DELETE', corps: { id }, auth: true }),
   bureauPublic: () => appel('bureau'),
   bureauListe: () => appel('bureau', { auth: true }),
   ajouterBureau: (donnees) => appel('bureau', { methode: 'POST', corps: donnees, auth: true }),

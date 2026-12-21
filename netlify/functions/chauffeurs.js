@@ -2,6 +2,7 @@
 //
 // GET  /.netlify/functions/chauffeurs?q=...  -> recherche par nom ou numéro
 // POST /.netlify/functions/chauffeurs  { prenom, nom, telephone }
+// DELETE /.netlify/functions/chauffeurs  { id }
 import { getPool, reponse, erreur, pasDeBase, lireCorps, nettoyerTexte } from './db.js'
 import { jetonValide, nonAutorise } from './auth.js'
 
@@ -44,6 +45,18 @@ export async function handler(event) {
         [prenom, nom, telephone]
       )
       return reponse(201, { chauffeur: ins.rows[0] })
+    }
+
+    if (event.httpMethod === 'DELETE') {
+      const corps = lireCorps(event)
+      const id = Number(corps.id)
+      if (!id) return erreur('Chauffeur introuvable.', 400)
+      // Les caravanes liées sont conservées : chauffeur_id passe à NULL
+      // (ON DELETE SET NULL dans le schéma), le chauffeur devient
+      // « pas encore désigné » sur ces caravanes.
+      const res = await pool.query('DELETE FROM chauffeurs WHERE id = $1 RETURNING id', [id])
+      if (res.rows.length === 0) return erreur('Chauffeur introuvable.', 404)
+      return reponse(200, { ok: true })
     }
 
     return erreur('Méthode non autorisée.', 405)
