@@ -32,7 +32,7 @@ export async function handler(event) {
     // espaces, car les numéros sont parfois écrits avec des espaces).
     const res = await pool.query(
       `SELECT m.id, m.prenom, m.nom, m.ufr_departement, m.niveau,
-              p.prenom AS parrain_prenom, p.nom AS parrain_nom, p.telephone AS parrain_telephone
+              p.prenom AS parrain_prenom, p.nom AS parrain_nom, p.telephone AS parrain_telephone, p.sexe AS parrain_sexe
        FROM membres m
        LEFT JOIN membres p
          ON REPLACE(p.telephone, ' ', '') = REPLACE(m.parrain_telephone, ' ', '')
@@ -50,7 +50,7 @@ export async function handler(event) {
         niveau: m.niveau,
         parrain:
           m.parrain_prenom && m.parrain_nom
-            ? { prenom: m.parrain_prenom, nom: m.parrain_nom, telephone: m.parrain_telephone }
+            ? { prenom: m.parrain_prenom, nom: m.parrain_nom, telephone: m.parrain_telephone, sexe: m.parrain_sexe }
             : null
       }))
     })

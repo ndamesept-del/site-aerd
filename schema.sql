@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS membres (
   -- encore de parrain attribué. Ne pas confondre avec la colonne
   -- « ancien » de la table bureau (anciens membres du bureau).
   parrain_telephone TEXT,
+  sexe TEXT CHECK (sexe IN ('Masculin', 'Féminin')),
   exemple BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -58,6 +59,7 @@ CREATE TABLE IF NOT EXISTS membres (
 --   ALTER TABLE membres ADD COLUMN IF NOT EXISTS carte_payee BOOLEAN NOT NULL DEFAULT FALSE;
 --   ALTER TABLE membres ADD COLUMN IF NOT EXISTS carte_paiement_declare BOOLEAN NOT NULL DEFAULT FALSE;
 --   ALTER TABLE membres ADD COLUMN IF NOT EXISTS parrain_telephone TEXT;
+--   ALTER TABLE membres ADD COLUMN IF NOT EXISTS sexe TEXT CHECK (sexe IN ('Masculin', 'Féminin'));
 
 -- Si la table membres existe déjà sans la colonne « boursier »,
 -- ajoute-la avec :

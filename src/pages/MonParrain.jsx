@@ -162,7 +162,7 @@ export default function MonParrain() {
             </p>
             {membre.parrain ? (
               <div className="encart-wave">
-                <div>Ton parrain est :</div>
+                <div>{membre.parrain.sexe === 'Féminin' ? 'Ta marraine est :' : 'Ton parrain est :'}</div>
                 <div style={{ fontWeight: 700, fontSize: 18.5, color: 'var(--bleu-fonce)' }}>
                   {membre.parrain.prenom} {membre.parrain.nom}
                 </div>
@@ -171,7 +171,7 @@ export default function MonParrain() {
                     {membre.parrain.telephone}
                   </a>
                 </div>
-                <div>Appelle-le ou envoie-lui un message, il est là pour t’aider.</div>
+                <div>{membre.parrain.sexe === 'Féminin' ? 'Appelle-la ou envoie-lui un message, elle est là pour t’aider.' : 'Appelle-le ou envoie-lui un message, il est là pour t’aider.'}</div>
               </div>
             ) : (
               <div className="encart-wave">

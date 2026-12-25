@@ -35,6 +35,7 @@ export async function handler(event) {
   const ufr_departement = nettoyerTexte(corps.ufr_departement)
   const niveau = nettoyerTexte(corps.niveau)
   const origine = nettoyerTexte(corps.origine)
+  const sexe = ['Masculin', 'Féminin'].includes(nettoyerTexte(corps.sexe)) ? nettoyerTexte(corps.sexe) : null
   const boursier =
     corps.boursier === true || corps.boursier === 'true' || corps.boursier === 'Oui'
       ? true
@@ -50,11 +51,11 @@ export async function handler(event) {
 
   try {
     const res = await pool.query(
-      `INSERT INTO membres (prenom, nom, telephone, telephone_parent, ufr_departement, niveau, origine, boursier)
-       SELECT $1, $2, $3, $4, $5, $6, $7, $8
+      `INSERT INTO membres (prenom, nom, telephone, telephone_parent, ufr_departement, niveau, origine, boursier, sexe)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
        WHERE NOT EXISTS (SELECT 1 FROM membres WHERE telephone = $3)
        RETURNING id`,
-      [prenom, nom, telephone, telephone_parent, ufr_departement, niveau, origine, boursier]
+      [prenom, nom, telephone, telephone_parent, ufr_departement, niveau, origine, boursier, sexe]
     )
     if (res.rows.length > 0) return reponse(200, { statut: 'ajoute', id: res.rows[0].id })
     return reponse(200, { statut: 'deja_present' })
