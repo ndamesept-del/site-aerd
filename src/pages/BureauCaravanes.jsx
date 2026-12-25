@@ -4,6 +4,96 @@ import { api } from '../api.js'
 import Modale from '../components/Modale.jsx'
 import { telechargerCsv, nomFichierPropre } from '../exportCsv.js'
 
+// Réduction carte : propre à chaque caravane, activée par le bureau
+// (reduction_carte, 0 = pas de réduction sur cette caravane). Le badge
+// ★ Carte reste informatif même sans réduction.
+function reductionCaravane(caravane) {
+  const r = Number(caravane.reduction_carte || 0)
+  return r > 0 && caravane.montant_fcfa != null && caravane.montant_fcfa > r ? r : 0
+}
+
+function montantDu(caravane, inscription) {
+  if (caravane.montant_fcfa == null) return null
+  const reduction = reductionCaravane(caravane)
+  return inscription.a_carte_payee && reduction > 0
+    ? caravane.montant_fcfa - reduction
+    : caravane.montant_fcfa
+}
+
+// Reçu de paiement : image PNG générée dans le navigateur, sans
+// dépendance. Le serveur a déjà vérifié le téléphone et le statut payé.
+function telechargerRecuPng(recu) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 900
+  canvas.height = 1150
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, 900, 1150)
+  ctx.strokeStyle = '#1d4ed8'
+  ctx.lineWidth = 6
+  ctx.strokeRect(24, 24, 852, 1102)
+  const centre = (texte, y, police, couleur) => {
+    ctx.font = police
+    ctx.fillStyle = couleur
+    ctx.textAlign = 'center'
+    ctx.fillText(texte, 450, y)
+  }
+  const ligne = (etiquette, valeur, y) => {
+    ctx.textAlign = 'left'
+    ctx.font = '30px sans-serif'
+    ctx.fillStyle = '#555555'
+    ctx.fillText(etiquette, 90, y)
+    ctx.font = 'bold 32px sans-serif'
+    ctx.fillStyle = '#111111'
+    ctx.fillText(String(valeur || '—'), 90, y + 44)
+  }
+  const dessiner = () => {
+    centre('AERD', 210, 'bold 64px sans-serif', '#1d4ed8')
+    centre('Amicale des étudiants ressortissants', 258, '28px sans-serif', '#444444')
+    centre('de Diourbel et Bambey à l’UAM', 296, '28px sans-serif', '#444444')
+    centre('REÇU DE PAIEMENT — CARAVANE', 372, 'bold 38px sans-serif', '#111111')
+    let y = 470
+    ligne('Nom', recu.prenom + ' ' + recu.nom, y); y += 110
+    ligne('Destination', recu.destination, y); y += 110
+    ligne('Départ', formatDate(recu.date_depart) + ' à ' + formatHeure(recu.heure_depart), y); y += 110
+    if (recu.lieu_depart) { ligne('Lieu de départ', recu.lieu_depart, y); y += 110 }
+    ligne('Montant payé', recu.montant_paye == null ? '—' : formatMontant(recu.montant_paye) + (recu.reduction_carte ? ' (carte de membre, -' + formatMontant(recu.reduction_carte) + ')' : ''), y); y += 110
+    ligne('Téléphone', recu.telephone_masque, y); y += 110
+    centre('✓ PAYÉ', y + 10, 'bold 54px sans-serif', '#15803d')
+    centre('Reçu généré le ' + new Date().toLocaleDateString('fr-FR'), 1060, '26px sans-serif', '#666666')
+    const a = document.createElement('a')
+    a.href = canvas.toDataURL('image/png')
+    a.download = 'recu-' + (recu.prenom + '-' + recu.nom + '-' + recu.destination).replace(/\s+/g, '-').toLowerCase() + '.png'
+    a.click()
+  }
+  const logo = new Image()
+  logo.onload = () => { ctx.drawImage(logo, 390, 48, 120, 120); dessiner() }
+  logo.onerror = dessiner
+  logo.src = '/Logo_AERD_UAM.png'
+}
+
+
+function telephoneMasque(telephone) {
+  const chiffres = String(telephone || '').replace(/\D/g, '')
+  const tel9 = chiffres.slice(-9)
+  return tel9.length >= 9 ? tel9.slice(0, 2) + ' *** ** ' + tel9.slice(-2) : '—'
+}
+
+function telechargerRecuBureau(caravane, inscription) {
+  const reduction = inscription.a_carte_payee ? reductionCaravane(caravane) : 0
+  telechargerRecuPng({
+    prenom: inscription.prenom,
+    nom: inscription.nom,
+    destination: caravane.destination,
+    date_depart: caravane.date_depart,
+    heure_depart: caravane.heure_depart,
+    lieu_depart: caravane.lieu_depart || lieuDepartParDefaut(caravane.destination),
+    montant_paye: montantDu(caravane, inscription),
+    reduction_carte: reduction,
+    telephone_masque: telephoneMasque(inscription.telephone)
+  })
+}
+
 function badgeStatut(statut) {
   if (statut === 'payé') return <span className="badge badge-paye">Payé</span>
   if (statut === 'désisté') return <span className="badge badge-desiste">Désisté</span>
@@ -20,6 +110,8 @@ function FormulaireCaravane({ chauffeurs, onCree, onAnnuler }) {
     lieu_depart: '',
     numero_wave_responsable: '',
     montant_fcfa: '',
+    reduction_carte_active: false,
+    reduction_carte: '500',
     nombre_places: '',
     chauffeur_id: '',
     nouveau_chauffeur: false,
@@ -54,6 +146,7 @@ function FormulaireCaravane({ chauffeurs, onCree, onAnnuler }) {
         lieu_depart: form.lieu_depart,
         numero_wave_responsable: normaliserTelephone(form.numero_wave_responsable),
         montant_fcfa: form.montant_fcfa === '' ? null : Number(form.montant_fcfa),
+        reduction_carte: form.reduction_carte_active ? Number(form.reduction_carte || 0) : 0,
         nombre_places: form.nombre_places === '' ? null : Number(form.nombre_places)
       }
       if (form.nouveau_chauffeur) {
@@ -134,6 +227,32 @@ function FormulaireCaravane({ chauffeurs, onCree, onAnnuler }) {
           />
           <p className="aide">Ce montant s’affiche sur le site public, à côté du numéro de paiement.</p>
         </div>
+        <div className="champ">
+          <label htmlFor="car-reduction-active">Réduction carte de membre sur cette caravane</label>
+          <select
+            id="car-reduction-active"
+            value={form.reduction_carte_active ? 'oui' : 'non'}
+            onChange={(e) => setForm({ ...form, reduction_carte_active: e.target.value === 'oui' })}
+          >
+            <option value="non">Non, pas de réduction</option>
+            <option value="oui">Oui, réduction pour les cartes payées</option>
+          </select>
+          <p className="aide">La réduction ne vaut que pour cette caravane, pas pour toutes.</p>
+        </div>
+        {form.reduction_carte_active && (
+          <div className="champ">
+            <label htmlFor="car-reduction">Montant de la réduction (FCFA)</label>
+            <input
+              id="car-reduction"
+              type="number"
+              min="0"
+              step="100"
+              value={form.reduction_carte}
+              onChange={changer('reduction_carte')}
+              placeholder="Ex : 500"
+            />
+          </div>
+        )}
         <div className="champ">
           <label htmlFor="car-places">Nombre de places</label>
           <input
@@ -293,6 +412,22 @@ export default function BureauCaravanes({ onAccesRefuse }) {
     } finally { setActionEnCours(null) }
   }
 
+  const basculerReduction = async (c) => {
+    const nouvelle = reductionCaravane(c) > 0 || Number(c.reduction_carte || 0) > 0 ? 0 : 500
+    setErreur(''); setMessage('')
+    setActionEnCours('reduction-' + c.id)
+    try {
+      await api.modifierReductionCaravane(c.id, nouvelle)
+      setMessage(nouvelle > 0
+        ? 'Réduction carte de 500 FCFA activée sur la caravane ' + c.destination + '.'
+        : 'Réduction carte désactivée sur la caravane ' + c.destination + '.')
+      charger()
+    } catch (err) {
+      if (err.status === 401 && onAccesRefuse) { onAccesRefuse(); return }
+      setErreur(err.message || 'Impossible de modifier la réduction de cette caravane.')
+    } finally { setActionEnCours(null) }
+  }
+
   return (
     <div>
       <h3>Caravanes</h3>
@@ -405,17 +540,18 @@ export default function BureauCaravanes({ onAccesRefuse }) {
             const telechargerListe = () => {
               telechargerCsv(
                 'caravane-' + nomFichierPropre(c.destination) + '-' + String(c.date_depart).slice(0, 10) + '.csv',
-                ['Prénom', 'Nom', 'Téléphone', 'Statut', 'Destination', 'Date de départ', 'Heure de départ', 'Lieu de départ', 'Montant (FCFA)'],
+                ['Prénom', 'Nom', 'Téléphone', 'Statut', 'Carte de membre payée', 'Destination', 'Date de départ', 'Heure de départ', 'Lieu de départ', 'Montant à payer (FCFA)'],
                 actifs.map((i) => [
                   i.prenom,
                   i.nom,
                   i.telephone,
                   i.statut === 'payé' ? 'Payé' : 'Inscrit (en attente de paiement)',
+                  i.a_carte_payee ? (reductionCaravane(c) > 0 ? 'Oui (réduction ' + reductionCaravane(c) + ' FCFA)' : 'Oui') : 'Non',
                   c.destination,
                   formatDate(c.date_depart),
                   formatHeure(c.heure_depart),
                   c.lieu_depart || '',
-                  c.montant_fcfa != null ? c.montant_fcfa : ''
+                  montantDu(c, i) != null ? montantDu(c, i) : ''
                 ])
               )
             }
@@ -456,6 +592,24 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                     <strong className="montant">{formatMontant(c.montant_fcfa)} par place</strong>
                   </p>
                 )}
+                <p className="ligne">
+                  <span className="etiquette">Réduction carte de membre :</span>{' '}
+                  {Number(c.reduction_carte || 0) > 0
+                    ? <strong>{formatMontant(c.reduction_carte)} sur cette caravane</strong>
+                    : 'aucune sur cette caravane'}
+                </p>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="bouton bouton-secondaire bouton-plein"
+                    disabled={actionEnCours === 'reduction-' + c.id}
+                    onClick={() => basculerReduction(c)}
+                  >
+                    {Number(c.reduction_carte || 0) > 0
+                      ? 'Désactiver la réduction carte sur cette caravane'
+                      : 'Activer la réduction carte de 500 FCFA sur cette caravane'}
+                  </button>
+                </div>
                 {c.nombre_places != null && (
                   <p className="ligne">
                     <span className="etiquette">Places :</span>{' '}
@@ -522,12 +676,30 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                 {actifsAffiches.map((i) => (
                   <div className="rangee" key={i.id}>
                     <div className="nom">
-                      {i.prenom} {i.nom} {badgeStatut(i.statut)}
+                      {i.prenom} {i.nom} {badgeStatut(i.statut)}{' '}
+                      {i.a_carte_payee && <span className="badge badge-exemple">★ Carte</span>}
                     </div>
                     <div className="details">
                       <a href={'tel:' + String(i.telephone).replace(/\s/g, '')}>{i.telephone}</a>
+                      {montantDu(c, i) != null && (
+                        <>
+                          {' '}— à payer : <strong>{formatMontant(montantDu(c, i))}</strong>
+                          {i.a_carte_payee && reductionCaravane(c) > 0
+                            ? ' (carte payée, réduction de ' + formatMontant(reductionCaravane(c)) + ')'
+                            : ''}
+                        </>
+                      )}
                     </div>
                     <div className="actions-ligne">
+                      {i.statut === 'payé' && (
+                        <button
+                          type="button"
+                          className="bouton-discret"
+                          onClick={() => telechargerRecuBureau(c, i)}
+                        >
+                          Reçu
+                        </button>
+                      )}
                       {i.statut === 'inscrit' && (
                         <button
                           type="button"

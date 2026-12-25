@@ -3,7 +3,23 @@ import { formatDate, formatHeure, formatMontant, desistementOuvert, normaliserTe
 import { api } from '../api.js'
 import Modale from '../components/Modale.jsx'
 
+// Réduction carte : seulement si le bureau l'a activée pour CETTE caravane.
+function reductionCaravane(caravane) {
+  const r = Number(caravane.reduction_carte || 0)
+  return r > 0 && caravane.montant_fcfa != null && Number(caravane.montant_fcfa) > r ? r : 0
+}
+
 function textePaiement(caravane) {
+  const reduction = reductionCaravane(caravane)
+  if (reduction > 0) {
+    return (
+      'Paie ' +
+      formatMontant(Number(caravane.montant_fcfa) - reduction) +
+      ' si ta carte de membre est payée, sinon ' +
+      formatMontant(caravane.montant_fcfa) +
+      ', par Wave ou Orange Money au responsable :'
+    )
+  }
   if (caravane.montant_fcfa != null) {
     return 'Envoie ' + formatMontant(caravane.montant_fcfa) + ' par Wave ou Orange Money au responsable :'
   }
@@ -159,6 +175,7 @@ function FormulaireDesistement({ caravane, onTermine, onAnnuler }) {
   )
 }
 
+
 function CarteCaravane({ caravane, recharger }) {
   // null | 'inscrire' | 'desister' | 'inscription-ok' | 'desistement-ok' | 'liste'
   const [modale, setModale] = useState(null)
@@ -204,8 +221,19 @@ function CarteCaravane({ caravane, recharger }) {
           <span className="etiquette">Heure de départ :</span> <strong>{formatHeure(caravane.heure_depart)}</strong>
         </p>
       </div>
-      {caravane.montant_fcfa != null && (
-        <p className="montant">{formatMontant(caravane.montant_fcfa)} par place</p>
+      {reductionCaravane(caravane) > 0 ? (
+        <>
+          <p className="montant">Prix : {formatMontant(caravane.montant_fcfa)} par place</p>
+          <p className="aide">
+            Avec ta carte de membre payée :{' '}
+            {formatMontant(Number(caravane.montant_fcfa) - reductionCaravane(caravane))} seulement, tu
+            économises {formatMontant(reductionCaravane(caravane))}.
+          </p>
+        </>
+      ) : (
+        caravane.montant_fcfa != null && (
+          <p className="montant">{formatMontant(caravane.montant_fcfa)} par place</p>
+        )
       )}
       {caravane.chauffeur ? (
         <p className="ligne">
@@ -296,11 +324,13 @@ function CarteCaravane({ caravane, recharger }) {
                 <span>
                   {p.prenom} {p.nom}
                 </span>
-                {p.statut === 'payé' ? (
-                  <span className="badge badge-paye">Payé</span>
-                ) : (
-                  <span className="badge badge-inscrit">En attente</span>
-                )}
+                <span>
+                  {p.statut === 'payé' ? (
+<span className="badge badge-paye">Payé</span>
+                  ) : (
+                    <span className="badge badge-inscrit">En attente</span>
+                  )}
+                </span>
               </div>
             ))}
           </div>

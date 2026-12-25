@@ -40,6 +40,8 @@ function avecChauffeur(ligne) {
     lieu_depart: ligne.lieu_depart || null,
     numero_wave_responsable: ligne.numero_wave_responsable,
     montant_fcfa: ligne.montant_fcfa == null ? null : Number(ligne.montant_fcfa),
+    // Réduction carte : propre à chaque caravane (0/null = pas de réduction).
+    reduction_carte: ligne.reduction_carte == null ? 0 : Number(ligne.reduction_carte),
     nombre_places: ligne.nombre_places == null ? null : Number(ligne.nombre_places),
     exemple: !!ligne.exemple,
     chauffeur: ligne.chauffeur_id
@@ -64,15 +66,28 @@ export async function handler(event) {
         )
         const caravanes = []
         for (const ligne of res.rows) {
+          // a_carte_payee : lecture seule, pour le badge « ★ Carte » du bureau
+          // (réduction de 500 FCFA). Jointure sur les 9 derniers chiffres du
+          // téléphone, comme la normalisation du formulaire d'inscription
+          // (inscription-formulaire.js) : les membres y sont stockés en 9
+          // chiffres, les inscriptions caravane peuvent contenir espaces ou
+          // indicatif +221. Aucun changement de schéma.
           const ins = await pool.query(
-            `SELECT id, prenom, nom, telephone, statut, exemple
-             FROM inscriptions WHERE caravane_id = $1 ORDER BY created_at ASC`,
+            `SELECT i.id, i.prenom, i.nom, i.telephone, i.statut, i.exemple,
+                    EXISTS (
+                      SELECT 1 FROM membres m
+                      WHERE m.carte_payee = TRUE
+                        AND RIGHT(regexp_replace(m.telephone, '\\D', '', 'g'), 9)
+                          = RIGHT(regexp_replace(i.telephone, '\\D', '', 'g'), 9)
+                        AND LENGTH(regexp_replace(i.telephone, '\\D', '', 'g')) >= 9
+                    ) AS a_carte_payee
+             FROM inscriptions i WHERE i.caravane_id = $1 ORDER BY i.created_at ASC`,
             [ligne.id]
           )
           const caravane = avecChauffeur(ligne)
           caravanes.push({
             ...caravane,
-            inscriptions: ins.rows.map((i) => ({ ...i })),
+            inscriptions: ins.rows.map((i) => ({ ...i, a_carte_payee: !!i.a_carte_payee })),
             inscrits: ins.rows.filter((i) => i.statut !== 'désisté').length,
             places_restantes: caravane.nombre_places == null ? null : Math.max(0, caravane.nombre_places - ins.rows.filter((i) => i.statut !== 'désisté').length)
           })
@@ -119,8 +134,8 @@ export async function handler(event) {
   }
 
   if (event.httpMethod === 'POST') {
-    if (!jetonCaravanesValide(event)) return nonAutoriseCaravanes()
     const corps = lireCorps(event)
+    if (!jetonCaravanesValide(event)) return nonAutoriseCaravanes()
     const date_depart = nettoyerTexte(corps.date_depart)
     const heure_depart = /^\d{2}:\d{2}$/.test(String(corps.heure_depart || '')) ? corps.heure_depart : '08:00'
     const destination = nettoyerTexte(corps.destination)
@@ -135,6 +150,13 @@ export async function handler(event) {
     }
     if (montant_fcfa != null && (!Number.isFinite(montant_fcfa) || montant_fcfa < 0)) {
       return erreur('Le montant doit être un nombre positif, en FCFA.', 400)
+    }
+    const reduction_carte =
+      corps.reduction_carte === '' || corps.reduction_carte == null
+        ? 0
+        : Math.trunc(Number(corps.reduction_carte))
+    if (!Number.isFinite(reduction_carte) || reduction_carte < 0) {
+      return erreur('La réduction carte doit être un nombre positif, en FCFA, ou 0 pour aucune réduction.', 400)
     }
     const nombre_places =
       corps.nombre_places === '' || corps.nombre_places == null
@@ -157,14 +179,40 @@ export async function handler(event) {
         chauffeur_id = ins.rows[0].id
       }
       const res = await pool.query(
-        `INSERT INTO caravanes (date_depart, heure_depart, destination, lieu_depart, chauffeur_id, numero_wave_responsable, montant_fcfa, nombre_places)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-        [date_depart, heure_depart, destination, lieu_depart || null, chauffeur_id, numero_wave, montant_fcfa, nombre_places]
+        `INSERT INTO caravanes (date_depart, heure_depart, destination, lieu_depart, chauffeur_id, numero_wave_responsable, montant_fcfa, nombre_places, reduction_carte)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [date_depart, heure_depart, destination, lieu_depart || null, chauffeur_id, numero_wave, montant_fcfa, nombre_places, reduction_carte]
       )
       return reponse(201, { caravane_id: res.rows[0].id })
     } catch (e) {
       console.error(e)
       return erreur('Impossible de créer cette caravane.')
+    }
+  }
+
+  // Activer / désactiver la réduction carte sur une caravane existante.
+  if (event.httpMethod === 'PUT') {
+    if (!jetonCaravanesValide(event)) return nonAutoriseCaravanes()
+    const corps = lireCorps(event)
+    const id = Number(corps.id)
+    const reduction_carte =
+      corps.reduction_carte === '' || corps.reduction_carte == null
+        ? 0
+        : Math.trunc(Number(corps.reduction_carte))
+    if (!id) return erreur('Caravane introuvable.', 400)
+    if (!Number.isFinite(reduction_carte) || reduction_carte < 0) {
+      return erreur('La réduction carte doit être un nombre positif, en FCFA, ou 0 pour aucune réduction.', 400)
+    }
+    try {
+      const res = await pool.query(
+        'UPDATE caravanes SET reduction_carte = $2 WHERE id = $1 RETURNING id',
+        [id, reduction_carte]
+      )
+      if (res.rows.length === 0) return erreur('Caravane introuvable.', 404)
+      return reponse(200, { ok: true, reduction_carte })
+    } catch (e) {
+      console.error(e)
+      return erreur('Impossible de modifier la réduction de cette caravane.')
     }
   }
 
