@@ -282,6 +282,12 @@ function CarteCaravane({ caravane, recharger }) {
       {modale === 'liste' && (
         <Modale titre={'Liste des inscrits — ' + caravane.destination} onFermer={fermerModale}>
           <div className="liste-inscrits">
+            {(caravane.inscrits_liste || []).length > 0 && (
+              <div className="rangee-inscrit rangee-entete">
+                <strong>Prénom et nom</strong>
+                <strong>Paiement</strong>
+              </div>
+            )}
             {(!caravane.inscrits_liste || caravane.inscrits_liste.length === 0) && (
               <p className="details">Personne n’est inscrit pour le moment.</p>
             )}

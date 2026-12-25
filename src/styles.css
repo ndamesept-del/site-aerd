@@ -1002,6 +1002,8 @@ p {
   color: var(--texte);
 }
 
+.rangee-entete { color: var(--texte-doux, inherit); font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.04em; }
+
 .rangee-inscrit:last-child {
   border-bottom: none;
 }

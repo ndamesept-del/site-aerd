@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatDate, formatHeure, formatMontant, lieuDepartParDefaut, normaliserTelephone } from '../data.js'
 import { api } from '../api.js'
 import Modale from '../components/Modale.jsx'
+import { telechargerCsv, nomFichierPropre } from '../exportCsv.js'
 
 function badgeStatut(statut) {
   if (statut === 'payé') return <span className="badge badge-paye">Payé</span>
@@ -213,6 +214,9 @@ export default function BureauCaravanes({ onAccesRefuse }) {
   // Confirmation en pop-up : { inscription, action: 'paye' | 'retirer' } ou null
   const [aConfirmer, setAConfirmer] = useState(null)
   const [caravaneASupprimer, setCaravaneASupprimer] = useState(null)
+  // Recherche dans la liste des inscrits, une par caravane :
+  // { [caravane_id]: texte } pour retrouver vite qui a payé.
+  const [recherches, setRecherches] = useState({})
 
   const charger = async () => {
     setErreur('')
@@ -389,6 +393,32 @@ export default function BureauCaravanes({ onAccesRefuse }) {
             const actifs = (c.inscriptions || []).filter((i) => i.statut !== 'désisté')
             const payes = actifs.filter((i) => i.statut === 'payé').length
             const desistes = (c.inscriptions || []).filter((i) => i.statut === 'désisté')
+            const q = (recherches[c.id] || '').trim().toLowerCase()
+            const actifsAffiches = q
+              ? actifs.filter(
+                  (i) =>
+                    (i.nom + ' ' + i.prenom).toLowerCase().includes(q) ||
+                    (i.prenom + ' ' + i.nom).toLowerCase().includes(q) ||
+                    String(i.telephone).replace(/\s/g, '').includes(q.replace(/\s/g, ''))
+                )
+              : actifs
+            const telechargerListe = () => {
+              telechargerCsv(
+                'caravane-' + nomFichierPropre(c.destination) + '-' + String(c.date_depart).slice(0, 10) + '.csv',
+                ['Prénom', 'Nom', 'Téléphone', 'Statut', 'Destination', 'Date de départ', 'Heure de départ', 'Lieu de départ', 'Montant (FCFA)'],
+                actifs.map((i) => [
+                  i.prenom,
+                  i.nom,
+                  i.telephone,
+                  i.statut === 'payé' ? 'Payé' : 'Inscrit (en attente de paiement)',
+                  c.destination,
+                  formatDate(c.date_depart),
+                  formatHeure(c.heure_depart),
+                  c.lieu_depart || '',
+                  c.montant_fcfa != null ? c.montant_fcfa : ''
+                ])
+              )
+            }
             return (
               <article className="carte carte-caravane" key={c.id}>
                 <h3>
@@ -457,8 +487,39 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                 </div>
 
                 <h3 style={{ marginTop: 16 }}>Liste des inscrits</h3>
+                {actifs.length > 0 && (
+                  <>
+                    <div className="champ" style={{ marginBottom: 10 }}>
+                      <label htmlFor={'caravane-recherche-' + c.id}>Rechercher un inscrit (nom ou téléphone)</label>
+                      <input
+                        id={'caravane-recherche-' + c.id}
+                        type="search"
+                        value={recherches[c.id] || ''}
+                        onChange={(e) => setRecherches({ ...recherches, [c.id]: e.target.value })}
+                        placeholder="Ex : Diop ou 77 000 00 00"
+                      />
+                      <p className="aide">
+                        Tape le nom ou le numéro de la personne qui a payé pour la retrouver tout de suite,
+                        sans parcourir toute la liste.
+                      </p>
+                    </div>
+                    <div className="actions">
+                      <button type="button" className="bouton bouton-bleu bouton-plein" onClick={telechargerListe}>
+                        Télécharger la liste des inscrits (Excel)
+                      </button>
+                    </div>
+                    {q && (
+                      <p className="details">
+                        {actifsAffiches.length} résultat(s) pour « {recherches[c.id]} » sur {actifs.length} inscrit(s).
+                      </p>
+                    )}
+                  </>
+                )}
                 {actifs.length === 0 && <p className="vide">Personne n’est inscrit pour le moment.</p>}
-                {actifs.map((i) => (
+                {actifs.length > 0 && actifsAffiches.length === 0 && (
+                  <p className="vide">Aucun inscrit trouvé pour cette recherche. Essaie un autre nom ou un autre numéro.</p>
+                )}
+                {actifsAffiches.map((i) => (
                   <div className="rangee" key={i.id}>
                     <div className="nom">
                       {i.prenom} {i.nom} {badgeStatut(i.statut)}

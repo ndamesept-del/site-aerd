@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { tirerAuSort } from '../tirage.js'
+import { telechargerCsv } from '../exportCsv.js'
 
 // Parrainage (bureau) : c'est ici que le bureau attribue un parrain
 // à chaque nouveau. Règle décidée par Ndame : les filleuls sont les
@@ -104,6 +105,28 @@ export default function BureauParrainage() {
   const groupesApercu = Object.values(apercuParParrain).sort(
     (a, b) => b.filleuls.length - a.filleuls.length || a.nom.localeCompare(b.nom, 'fr')
   )
+
+  // Télécharger tout le parrainage déjà fait en fichier Excel (CSV) :
+  // une ligne par nouveau (L1), avec son parrain et les téléphones.
+  const telechargerParrainage = () => {
+    const lignes = [...nouveaux]
+      .sort((a, b) => (a.nom + ' ' + a.prenom).localeCompare(b.nom + ' ' + b.prenom, 'fr'))
+      .map((m) => [
+        m.prenom,
+        m.nom,
+        m.telephone,
+        m.sexe || '',
+        m.ufr_departement || '',
+        m.niveau || '',
+        m.parrain_prenom && m.parrain_nom ? m.parrain_prenom + ' ' + m.parrain_nom : '',
+        m.parrain_telephone || ''
+      ])
+    telechargerCsv(
+      'parrainage-aerd.csv',
+      ['Prénom du filleul', 'Nom du filleul', 'Téléphone du filleul', 'Sexe', 'UFR / Département', 'Niveau', 'Parrain / Marraine', 'Téléphone du parrain / de la marraine'],
+      lignes
+    )
+  }
 
   const choisir = (id) => (e) => {
     setChoix((avant) => ({ ...avant, [id]: e.target.value }))
@@ -228,6 +251,14 @@ export default function BureauParrainage() {
           <div className="libelle">sans parrain</div>
         </div>
       </div>
+
+      {nouveaux.length > 0 && (
+        <div className="actions" style={{ marginTop: 16 }}>
+          <button type="button" className="bouton bouton-bleu bouton-plein" onClick={telechargerParrainage}>
+            Télécharger le parrainage (Excel)
+          </button>
+        </div>
+      )}
 
       {resumeParrains.length > 0 && (
         <div style={{ marginTop: 20 }}>
