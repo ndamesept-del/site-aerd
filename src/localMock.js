@@ -350,11 +350,13 @@ export const local = {
         sauver(etat)
         return { ok: true }
       }
-      if (corps.action === 'marquer-paye' || corps.action === 'retirer') {
+      if (corps.action === 'marquer-paye' || corps.action === 'remettre-en-attente' || corps.action === 'retirer') {
         exigerAuthCaravanes(opts)
         const inscription = etat.inscriptions.find((i) => i.id === Number(corps.inscription_id))
         if (!inscription) erreur('Inscription introuvable.')
-        inscription.statut = corps.action === 'marquer-paye' ? 'payé' : 'désisté'
+        inscription.statut =
+          corps.action === 'marquer-paye' ? 'payé' :
+          corps.action === 'remettre-en-attente' ? 'inscrit' : 'désisté'
         sauver(etat)
         return { inscription }
       }
@@ -807,55 +809,84 @@ export const local = {
       return { token: jetonLocalBudget() }
     }
 
-    // Budget (président et trésorier seulement) : les entrées sont
-    // calculées toutes seules, les dépenses sont saisies par le bureau.
+    // Budget de l'amicale : cotisations + cartes + entrées manuelles.
+    // Caravanes hors budget (argent du chauffeur), détail au prix réel
+    // avec réduction carte, jamais additionné au solde. Lignes manuelles
+    // entrée/sortie modifiables et supprimables.
     if (nom === 'budget') {
       exigerAuthBudget(opts)
-      if ((opts.methode || 'GET') === 'GET') {
-        const cotisations = etat.cotisations
-          .filter((c) => c.statut === 'paye')
-          .reduce((s, c) => s + Number(c.montant_fcfa || 0), 0)
-        const cartes = etat.membres.filter((m) => m.carte_payee).length * 1000
-        const caravanes = etat.inscriptions
-          .filter((i) => i.statut === 'payé')
-          .reduce((s, i) => {
-            const c = etat.caravanes.find((x) => x.id === i.caravane_id)
-            return s + Number(c?.montant_fcfa || 0)
-          }, 0)
-        const entrees = { cotisations, cartes, caravanes, total: cotisations + cartes + caravanes }
-        const depenses = [...etat.depenses].sort((a, b) =>
-          b.date_depense.localeCompare(a.date_depense) || b.id - a.id
-        )
-        const totalDepenses = depenses.reduce((s, d) => s + Number(d.montant_fcfa || 0), 0)
-        return {
-          entrees,
-          depenses: depenses.map((d) => ({
-            id: d.id, date: d.date_depense, libelle: d.libelle, categorie: d.categorie, montant_fcfa: Number(d.montant_fcfa)
-          })),
-          total_depenses: totalDepenses,
-          solde: entrees.total - totalDepenses
-        }
-      }
-      if (corps.action === 'ajouter') {
+      const categories = ['Carburant', 'Chauffeur', 'Aide sociale', 'Impression', 'Événement', 'Don', 'Subvention', 'Ajustement', 'Correction', 'Autre']
+      const validerLigne = () => {
         const date = nettoyerTexte(corps.date)
         const libelle = nettoyerTexte(corps.libelle)
         const montant = Number(corps.montant_fcfa)
         let categorie = nettoyerTexte(corps.categorie) || 'Autre'
-        const categories = ['Carburant', 'Chauffeur', 'Aide sociale', 'Impression', 'Événement', 'Autre']
         if (!categories.includes(categorie)) categorie = 'Autre'
+        const type = corps.type === 'entree' ? 'entree' : 'sortie'
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) erreur('Date invalide. Utilise le format AAAA-MM-JJ.')
-        if (!libelle || libelle.length > 120) erreur('Le motif de la dépense est obligatoire (120 caractères au maximum).')
+        if (!libelle || libelle.length > 120) erreur('Le motif est obligatoire (120 caractères au maximum).')
         if (!Number.isInteger(montant) || montant <= 0) erreur('Le montant doit être un nombre entier supérieur à 0.')
-        const depense = { id: etat.seq.depense++, date_depense: date, libelle, categorie, montant_fcfa: montant }
-        etat.depenses.push(depense)
+        return { date, libelle, montant, categorie, type }
+      }
+      if ((opts.methode || 'GET') === 'GET') {
+        const cotisations = etat.cotisations.filter((c) => c.statut === 'paye')
+        const cartesN = etat.membres.filter((m) => m.carte_payee).length
+        const prixReel = (i, c) => {
+          const montant = Number(c?.montant_fcfa || 0)
+          const reduction = Number(c?.reduction_carte || 0)
+          const tel = String(i.telephone || '').replace(/\D/g, '')
+          const aCarte = tel.length >= 9 && etat.membres.some((m) => m.carte_payee && String(m.telephone || '').replace(/\D/g, '').slice(-9) === tel.slice(-9))
+          return Math.max(0, montant - (reduction > 0 && aCarte ? Math.min(reduction, montant) : 0))
+        }
+        const detail = etat.caravanes.map((c) => {
+          const ins = etat.inscriptions.filter((i) => i.caravane_id === c.id)
+          const actifs = ins.filter((i) => i.statut === 'inscrit' || i.statut === 'payé')
+          const payes = ins.filter((i) => i.statut === 'payé')
+          const attendu = actifs.reduce((sum, i) => sum + prixReel(i, c), 0)
+          const collecte = payes.reduce((sum, i) => sum + prixReel(i, c), 0)
+          return { id: c.id, destination: c.destination, date_depart: c.date_depart, montant_fcfa: c.montant_fcfa ?? null,
+            reduction_carte: Number(c.reduction_carte || 0), inscrits: actifs.length, payes: payes.length,
+            attendu, collecte, reductions: payes.reduce((sum, i) => sum + (Number(c.montant_fcfa || 0) - prixReel(i, c)), 0),
+            reste: attendu - collecte }
+        })
+        const lignes = [...etat.depenses].sort((a, b) => b.date_depense.localeCompare(a.date_depense) || b.id - a.id)
+          .map((d) => ({ id: d.id, date: d.date_depense, libelle: d.libelle, categorie: d.categorie, type: d.type || 'sortie', montant_fcfa: Number(d.montant_fcfa) }))
+        const manuelles = lignes.filter((d) => d.type === 'entree').reduce((sum, d) => sum + d.montant_fcfa, 0)
+        const sorties = lignes.filter((d) => d.type !== 'entree').reduce((sum, d) => sum + d.montant_fcfa, 0)
+        const entrees = {
+          cotisations: cotisations.reduce((sum, c) => sum + Number(c.montant_fcfa || 0), 0), cotisations_n: cotisations.length,
+          cartes: cartesN * 1000, cartes_n: cartesN,
+          manuelles
+        }
+        entrees.total = entrees.cotisations + entrees.cartes + manuelles
+        const caravanes_hors_budget = {
+          collecte: detail.reduce((sum, c) => sum + c.collecte, 0),
+          attendu: detail.reduce((sum, c) => sum + c.attendu, 0),
+          reductions: detail.reduce((sum, c) => sum + c.reductions, 0)
+        }
+        caravanes_hors_budget.reste = caravanes_hors_budget.attendu - caravanes_hors_budget.collecte
+        return { entrees, caravanes: detail, caravanes_hors_budget, depenses: lignes, lignes, total_depenses: sorties, solde: entrees.total - sorties }
+      }
+      if (corps.action === 'ajouter') {
+        const v = validerLigne()
+        const depense = { id: etat.seq.depense++, date_depense: v.date, libelle: v.libelle, categorie: v.categorie, type: v.type, montant_fcfa: v.montant }
+        etat.depenses.push(depense); sauver(etat)
+        const ligne = { id: depense.id, date: v.date, libelle: v.libelle, categorie: v.categorie, type: v.type, montant_fcfa: v.montant }
+        return { depense: ligne, ligne }
+      }
+      if (corps.action === 'modifier') {
+        const v = validerLigne()
+        const d = etat.depenses.find((x) => x.id === Number(corps.id))
+        if (!d) erreur('Ligne introuvable.')
+        Object.assign(d, { date_depense: v.date, libelle: v.libelle, categorie: v.categorie, type: v.type, montant_fcfa: v.montant })
         sauver(etat)
-        return { depense: { id: depense.id, date: depense.date_depense, libelle, categorie, montant_fcfa: montant } }
+        const ligne = { id: d.id, date: v.date, libelle: v.libelle, categorie: v.categorie, type: v.type, montant_fcfa: v.montant }
+        return { depense: ligne, ligne }
       }
       if (corps.action === 'supprimer') {
         const index = etat.depenses.findIndex((d) => d.id === Number(corps.id))
-        if (index < 0) erreur('Dépense introuvable.')
-        etat.depenses.splice(index, 1)
-        sauver(etat)
+        if (index < 0) erreur('Ligne introuvable.')
+        etat.depenses.splice(index, 1); sauver(etat)
         return { supprime: true }
       }
       erreur('Action inconnue.')

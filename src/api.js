@@ -167,6 +167,8 @@ export const api = {
   passerAncien: (id) => appel('bureau', { methode: 'POST', corps: { action: 'passer-ancien', id }, auth: true }),
   marquerPaye: (inscription_id) =>
     appel('inscriptions', { methode: 'POST', corps: { action: 'marquer-paye', inscription_id }, auth: true, caravanes: true }),
+  remettreEnAttente: (inscription_id) =>
+    appel('inscriptions', { methode: 'POST', corps: { action: 'remettre-en-attente', inscription_id }, auth: true, caravanes: true }),
   retirerInscription: (inscription_id) =>
     appel('inscriptions', { methode: 'POST', corps: { action: 'retirer', inscription_id }, auth: true, caravanes: true }),
 
@@ -190,6 +192,12 @@ export const api = {
   ajouterDepense: (donnees) =>
     appel('budget', { methode: 'POST', corps: { action: 'ajouter', ...donnees }, budget: true }),
   supprimerDepense: (id) =>
+    appel('budget', { methode: 'POST', corps: { action: 'supprimer', id }, budget: true }),
+  ajouterLigneBudget: (donnees) =>
+    appel('budget', { methode: 'POST', corps: { action: 'ajouter', ...donnees }, budget: true }),
+  modifierLigneBudget: (id, donnees) =>
+    appel('budget', { methode: 'POST', corps: { action: 'modifier', id, ...donnees }, budget: true }),
+  supprimerLigneBudget: (id) =>
     appel('budget', { methode: 'POST', corps: { action: 'supprimer', id }, budget: true }),
 
   parametresPublics: () => appel('parametres'),

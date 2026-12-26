@@ -6,6 +6,8 @@
 //     { action: 'desister', caravane_id, telephone }
 //   Bureau, avec jeton caravanes :
 //     { action: 'marquer-paye', inscription_id }
+//     { action: 'remettre-en-attente', inscription_id }
+//       (corrige un « payé » marqué par erreur, sans retirer la personne)
 //     { action: 'retirer', inscription_id }
 import { getPool, reponse, erreur, pasDeBase, lireCorps, nettoyerTexte } from './db.js'
 import { jetonCaravanesValide, nonAutoriseCaravanes } from './auth.js'
@@ -129,11 +131,13 @@ export async function handler(event) {
       return reponse(200, { ok: true })
     }
 
-    if (corps.action === 'marquer-paye' || corps.action === 'retirer') {
+    if (corps.action === 'marquer-paye' || corps.action === 'remettre-en-attente' || corps.action === 'retirer') {
       if (!jetonCaravanesValide(event)) return nonAutoriseCaravanes()
       const inscription_id = Number(corps.inscription_id)
       if (!inscription_id) return erreur('Inscription introuvable.', 400)
-      const statut = corps.action === 'marquer-paye' ? 'payé' : 'désisté'
+      const statut =
+        corps.action === 'marquer-paye' ? 'payé' :
+        corps.action === 'remettre-en-attente' ? 'inscrit' : 'désisté'
       const maj = await pool.query(
         `UPDATE inscriptions SET statut = $1 WHERE id = $2
          RETURNING id, prenom, nom, telephone, statut`,

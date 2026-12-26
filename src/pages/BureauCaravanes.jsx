@@ -330,7 +330,7 @@ export default function BureauCaravanes({ onAccesRefuse }) {
   const [message, setMessage] = useState('')
   const [modaleCreation, setModaleCreation] = useState(false)
   const [actionEnCours, setActionEnCours] = useState(null)
-  // Confirmation en pop-up : { inscription, action: 'paye' | 'retirer' } ou null
+  // Confirmation en pop-up : { inscription, action: 'paye' | 'attente' | 'retirer' } ou null
   const [aConfirmer, setAConfirmer] = useState(null)
   const [caravaneASupprimer, setCaravaneASupprimer] = useState(null)
   // Recherche dans la liste des inscrits, une par caravane :
@@ -377,6 +377,9 @@ export default function BureauCaravanes({ onAccesRefuse }) {
       if (action === 'paye') {
         await api.marquerPaye(inscription.id)
         setMessage('Paiement confirmé pour ' + inscription.prenom + ' ' + inscription.nom + '.')
+      } else if (action === 'attente') {
+        await api.remettreEnAttente(inscription.id)
+        setMessage(inscription.prenom + ' ' + inscription.nom + ' est remis(e) en attente de paiement. Il ou elle reste inscrit(e) à la caravane.')
       } else {
         await api.retirerInscription(inscription.id)
         setMessage(inscription.prenom + ' ' + inscription.nom + ' a été retiré(e) de la caravane.')
@@ -433,8 +436,9 @@ export default function BureauCaravanes({ onAccesRefuse }) {
       <h3>Caravanes</h3>
       <p>
         Crée la caravane ici : les membres s’inscrivent ensuite tout seuls sur le site public.
-        Quand un membre a payé par Wave ou Orange Money, coche « Payé ». Si quelqu’un se désiste,
-        retire-le de la liste.
+        Quand un membre a payé par Wave ou Orange Money, coche « Payé ». Si tu marques quelqu’un
+        payé par erreur, « Remettre en attente » corrige sans le retirer de la liste. Si quelqu’un
+        se désiste, retire-le de la liste.
       </p>
 
       <div className="banniere-avertissement">
@@ -463,13 +467,19 @@ export default function BureauCaravanes({ onAccesRefuse }) {
 
       {aConfirmer && (
         <Modale
-          titre={aConfirmer.action === 'paye' ? 'Confirmer le paiement' : 'Retirer de la caravane'}
+          titre={aConfirmer.action === 'paye' ? 'Confirmer le paiement' : aConfirmer.action === 'attente' ? 'Remettre en attente' : 'Retirer de la caravane'}
           onFermer={() => setAConfirmer(null)}
         >
           {aConfirmer.action === 'paye' ? (
             <p>
               <strong>{aConfirmer.inscription.prenom} {aConfirmer.inscription.nom}</strong> a payé sa place
               par Wave ou Orange Money ? Confirme seulement si tu as bien reçu l’argent.
+            </p>
+          ) : aConfirmer.action === 'attente' ? (
+            <p>
+              Remettre <strong>{aConfirmer.inscription.prenom} {aConfirmer.inscription.nom}</strong> en
+              attente de paiement ? Il ou elle reste inscrit(e) à la caravane, mais ne sera plus
+              marqué(e) « Payé ». Fais-le seulement si le paiement n’a pas été reçu.
             </p>
           ) : (
             <p>
@@ -484,7 +494,7 @@ export default function BureauCaravanes({ onAccesRefuse }) {
               disabled={!!actionEnCours}
               onClick={confirmerAction}
             >
-              {actionEnCours ? 'Enregistrement…' : aConfirmer.action === 'paye' ? 'Oui, c’est payé' : 'Retirer'}
+              {actionEnCours ? 'Enregistrement…' : aConfirmer.action === 'paye' ? 'Oui, c’est payé' : aConfirmer.action === 'attente' ? 'Oui, remettre en attente' : 'Retirer'}
             </button>
             <button
               type="button"
@@ -698,6 +708,16 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                           onClick={() => telechargerRecuBureau(c, i)}
                         >
                           Reçu
+                        </button>
+                      )}
+                      {i.statut === 'payé' && (
+                        <button
+                          type="button"
+                          className="bouton-discret"
+                          disabled={actionEnCours === i.id + '-attente'}
+                          onClick={() => setAConfirmer({ inscription: i, action: 'attente' })}
+                        >
+                          Remettre en attente
                         </button>
                       )}
                       {i.statut === 'inscrit' && (

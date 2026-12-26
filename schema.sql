@@ -257,7 +257,10 @@ CREATE TABLE IF NOT EXISTS depenses (
   date_depense DATE NOT NULL,
   libelle TEXT NOT NULL,
   categorie TEXT NOT NULL DEFAULT 'Autre'
-    CHECK (categorie IN ('Carburant', 'Chauffeur', 'Aide sociale', 'Impression', 'Événement', 'Autre')),
+    CHECK (categorie IN ('Carburant', 'Chauffeur', 'Aide sociale', 'Impression', 'Événement', 'Don', 'Subvention', 'Ajustement', 'Correction', 'Autre')),
+  -- Ligne manuelle du bureau : 'entree' (argent reçu hors site, don,
+  -- ajustement positif) ou 'sortie' (dépense, ajustement négatif).
+  type TEXT NOT NULL DEFAULT 'sortie' CHECK (type IN ('entree', 'sortie')),
   montant_fcfa INTEGER NOT NULL CHECK (montant_fcfa > 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
