@@ -170,6 +170,8 @@ export const api = {
     appel('inscriptions', { methode: 'POST', corps: { action: 'marquer-paye', inscription_id }, auth: true, caravanes: true }),
   remettreEnAttente: (inscription_id) =>
     appel('inscriptions', { methode: 'POST', corps: { action: 'remettre-en-attente', inscription_id }, auth: true, caravanes: true }),
+  marquerRecuEnvoye: (inscription_id) =>
+    appel('inscriptions', { methode: 'POST', corps: { action: 'marquer-recu-envoye', inscription_id }, auth: true, caravanes: true }),
   retirerInscription: (inscription_id) =>
     appel('inscriptions', { methode: 'POST', corps: { action: 'retirer', inscription_id }, auth: true, caravanes: true }),
 

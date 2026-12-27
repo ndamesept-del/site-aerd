@@ -172,9 +172,17 @@ CREATE TABLE IF NOT EXISTS inscriptions (
   telephone TEXT NOT NULL,
   statut TEXT NOT NULL DEFAULT 'inscrit'
     CHECK (statut IN ('inscrit', 'payé', 'désisté')),
+  -- Date du dernier envoi du reçu par WhatsApp (v34), notée au clic
+  -- du bouton bureau. NULL = reçu pas encore envoyé. Sert au badge
+  -- « ✓ Reçu envoyé » partagé entre responsables.
+  recu_envoye_le TIMESTAMPTZ,
   exemple BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Si la table inscriptions existe déjà sans cette colonne, ajoute-la
+-- avec (fichier recu-envoye-20261227.sql) :
+--   ALTER TABLE inscriptions ADD COLUMN IF NOT EXISTS recu_envoye_le TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS inscriptions_caravane_idx ON inscriptions (caravane_id);
 

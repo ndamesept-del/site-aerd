@@ -72,8 +72,15 @@ export async function handler(event) {
           // (inscription-formulaire.js) : les membres y sont stockés en 9
           // chiffres, les inscriptions caravane peuvent contenir espaces ou
           // indicatif +221. Aucun changement de schéma.
-          const ins = await pool.query(
+          // recu_envoye_le (v34) : date du dernier envoi du reçu par
+          // WhatsApp, pour le badge « ✓ Reçu envoyé » du bureau.
+          // Tolérance : si le SQL recu-envoye n'a pas encore été lancé
+          // dans Neon, la colonne n'existe pas (erreur 42703) et on
+          // relit sans elle, avec recu_envoye_le = null. Le site
+          // marche comme avant, le badge apparaîtra après le SQL.
+          const requeteInscriptions = (avecRecuEnvoye) => pool.query(
             `SELECT i.id, i.prenom, i.nom, i.telephone, i.statut, i.exemple,
+                    ${avecRecuEnvoye ? 'i.recu_envoye_le,' : 'NULL AS recu_envoye_le,'}
                     EXISTS (
                       SELECT 1 FROM membres m
                       WHERE m.carte_payee = TRUE
@@ -84,6 +91,13 @@ export async function handler(event) {
              FROM inscriptions i WHERE i.caravane_id = $1 ORDER BY i.created_at ASC`,
             [ligne.id]
           )
+          let ins
+          try {
+            ins = await requeteInscriptions(true)
+          } catch (e) {
+            if (e.code !== '42703') throw e
+            ins = await requeteInscriptions(false)
+          }
           const caravane = avecChauffeur(ligne)
           caravanes.push({
             ...caravane,
@@ -93,6 +107,9 @@ export async function handler(event) {
             // /mon-recu?code=... ouvre le reçu de cette personne.
             inscriptions: ins.rows.map((i) => ({
               ...i,
+              recu_envoye_le: i.recu_envoye_le
+                ? new Date(i.recu_envoye_le).toISOString()
+                : null,
               a_carte_payee: !!i.a_carte_payee,
               code_recu: i.statut === 'payé' ? creerCodeRecu({ ...i, caravane_id: ligne.id }) : null
             })),

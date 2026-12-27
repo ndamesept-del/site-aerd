@@ -66,6 +66,33 @@ function badgeStatut(statut) {
   return <span className="badge badge-inscrit">Inscrit</span>
 }
 
+// Badge « ✓ Reçu envoyé le ... » (v34) : la date du dernier envoi du
+// reçu par WhatsApp, enregistrée dans la base au clic du bouton, donc
+// visible par tout le bureau avant de cliquer. Si la personne a été
+// remise en attente après l'envoi, le badge le dit honnêtement : le
+// lien envoyé ne marche plus tant qu'elle n'est pas remarquée payée.
+function formatRecuEnvoye(valeur) {
+  const d = new Date(valeur)
+  if (Number.isNaN(d.getTime())) return ''
+  const date = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+  const heure = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  return date + ' à ' + heure
+}
+
+function badgeRecuEnvoye(inscription) {
+  if (!inscription.recu_envoye_le) return null
+  const quand = formatRecuEnvoye(inscription.recu_envoye_le)
+  if (!quand) return null
+  if (inscription.statut === 'payé') {
+    return <span className="badge badge-recu-envoye">✓ Reçu envoyé le {quand}</span>
+  }
+  return (
+    <span className="badge badge-desiste">
+      Reçu envoyé le {quand}, avant remise en attente
+    </span>
+  )
+}
+
 function FormulaireCaravane({ chauffeurs, onCree, onAnnuler }) {
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -397,6 +424,45 @@ export default function BureauCaravanes({ onAccesRefuse }) {
     } finally { setActionEnCours(null) }
   }
 
+  // Au clic sur « Envoyer le reçu par WhatsApp » (v34) : WhatsApp
+  // s'ouvre dans un nouvel onglet comme avant, et en même temps on
+  // note la date d'envoi dans la base, puis le badge apparaît tout
+  // de suite sur la ligne, sans recharger la page. Si le SQL n'est
+  // pas encore lancé dans Neon, on le dit clairement : le message
+  // part, mais le badge n'est pas encore enregistré pour les autres.
+  const marquerRecuEnvoye = async (inscription) => {
+    try {
+      const data = await api.marquerRecuEnvoye(inscription.id)
+      if (data.sql_manquant) {
+        setErreur(
+          'WhatsApp est ouvert, mais le badge « Reçu envoyé » n’est pas encore enregistré : ' +
+          'le SQL recu-envoye doit d’abord être lancé dans Neon.'
+        )
+        return
+      }
+      const quand = data.recu_envoye_le || new Date().toISOString()
+      setCaravanes((anciennes) =>
+        anciennes.map((c) => ({
+          ...c,
+          inscriptions: (c.inscriptions || []).map((i) =>
+            i.id === inscription.id ? { ...i, recu_envoye_le: quand } : i
+          )
+        }))
+      )
+      setMessage(
+        'Reçu marqué comme envoyé à ' + inscription.prenom + ' ' + inscription.nom +
+        '. Appuie sur envoyer dans WhatsApp.'
+      )
+    } catch (err) {
+      if (err.status === 401 && onAccesRefuse) { onAccesRefuse(); return }
+      setErreur(
+        'WhatsApp est ouvert, mais le badge « Reçu envoyé » n’a pas pu être enregistré : ' +
+        (err.message || 'erreur inconnue')
+      )
+    }
+  }
+
+
   return (
     <div>
       <h3>Caravanes</h3>
@@ -404,7 +470,9 @@ export default function BureauCaravanes({ onAccesRefuse }) {
         Crée la caravane ici : les membres s’inscrivent ensuite tout seuls sur le site public.
         Quand un membre a payé par Wave ou Orange Money, coche « Payé », puis « Envoyer le reçu par
         WhatsApp » : WhatsApp s’ouvre sur sa conversation, le texte et le lien de son reçu sont déjà
-        écrits, tu appuies seulement sur envoyer. Si tu marques quelqu’un payé par erreur,
+        écrits, tu appuies seulement sur envoyer. Le badge vert « ✓ Reçu envoyé » avec la date
+        apparaît alors sur sa ligne, pour tout le bureau : tu vois avant de cliquer qui a déjà reçu
+        son reçu, et le bouton devient « Renvoyer le reçu » si tu dois le renvoyer. Si tu marques quelqu’un payé par erreur,
         « Remettre en attente » corrige sans le retirer de la liste, et son lien de reçu cesse de
         fonctionner. Si quelqu’un se désiste, retire-le de la liste.
       </p>
@@ -655,7 +723,8 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                   <div className="rangee" key={i.id}>
                     <div className="nom">
                       {i.prenom} {i.nom} {badgeStatut(i.statut)}{' '}
-                      {i.a_carte_payee && <span className="badge badge-exemple">★ Carte</span>}
+                      {i.a_carte_payee && <span className="badge badge-exemple">★ Carte</span>}{' '}
+                      {badgeRecuEnvoye(i)}
                     </div>
                     <div className="details">
                       <a href={'tel:' + String(i.telephone).replace(/\s/g, '')}>{i.telephone}</a>
@@ -671,12 +740,17 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                     <div className="actions-ligne">
                       {i.statut === 'payé' && lienWhatsAppRecu(c, i) && (
                         <a
-                          className="bouton-discret bouton-whatsapp"
+                          className={
+                            i.recu_envoye_le
+                              ? 'bouton-discret bouton-whatsapp-secondaire'
+                              : 'bouton-discret bouton-whatsapp'
+                          }
                           href={lienWhatsAppRecu(c, i)}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={() => marquerRecuEnvoye(i)}
                         >
-                          Envoyer le reçu par WhatsApp
+                          {i.recu_envoye_le ? 'Renvoyer le reçu' : 'Envoyer le reçu par WhatsApp'}
                         </a>
                       )}
                       {i.statut === 'payé' && (

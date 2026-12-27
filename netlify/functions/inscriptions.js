@@ -8,6 +8,9 @@
 //     { action: 'marquer-paye', inscription_id }
 //     { action: 'remettre-en-attente', inscription_id }
 //       (corrige un « payé » marqué par erreur, sans retirer la personne)
+//     { action: 'marquer-recu-envoye', inscription_id }
+//       (v34 : note la date d'envoi du reçu par WhatsApp, au clic du
+//       bouton bureau, pour le badge « ✓ Reçu envoyé » partagé)
 //     { action: 'retirer', inscription_id }
 import { getPool, reponse, erreur, pasDeBase, lireCorps, nettoyerTexte } from './db.js'
 import { jetonCaravanesValide, nonAutoriseCaravanes } from './auth.js'
@@ -129,6 +132,39 @@ export async function handler(event) {
         return erreur('Aucune inscription trouvée avec ce numéro pour cette caravane.', 404)
       }
       return reponse(200, { ok: true })
+    }
+
+    if (corps.action === 'marquer-recu-envoye') {
+      if (!jetonCaravanesValide(event)) return nonAutoriseCaravanes()
+      const inscription_id = Number(corps.inscription_id)
+      if (!inscription_id) return erreur('Inscription introuvable.', 400)
+      try {
+        // Seulement pour un payé : on ne marque jamais un envoi pour
+        // quelqu'un en attente. Renvoyer met simplement la date à jour.
+        // L'historique reste si la personne est remise en attente puis
+        // remarquée payée : le badge dit honnêtement le dernier envoi.
+        const maj = await pool.query(
+          `UPDATE inscriptions SET recu_envoye_le = NOW()
+           WHERE id = $1 AND statut = 'payé'
+           RETURNING id, recu_envoye_le`,
+          [inscription_id]
+        )
+        if (maj.rows.length === 0) {
+          return erreur('Reçu non marqué : cette personne n’est pas marquée payée.', 400)
+        }
+        return reponse(200, {
+          ok: true,
+          recu_envoye_le: new Date(maj.rows[0].recu_envoye_le).toISOString()
+        })
+      } catch (e) {
+        // Colonne absente : le SQL recu-envoye n'a pas encore été
+        // lancé dans Neon. On ne casse rien, WhatsApp s'est ouvert,
+        // on signale juste que le badge n'est pas encore enregistré.
+        if (e.code === '42703') {
+          return reponse(200, { ok: true, recu_envoye_le: null, sql_manquant: true })
+        }
+        throw e
+      }
     }
 
     if (corps.action === 'marquer-paye' || corps.action === 'remettre-en-attente' || corps.action === 'retirer') {

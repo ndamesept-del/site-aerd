@@ -254,6 +254,7 @@ export const local = {
                   telephone: i.telephone,
                   statut: i.statut,
                   exemple: !!i.exemple,
+                  recu_envoye_le: i.recu_envoye_le || null,
                   a_carte_payee: aCartePayeeLocal(etat, i),
                   code_recu: i.statut === 'payé' ? codeRecuLocal(i) : null
                 }))
@@ -414,6 +415,16 @@ export const local = {
         inscription.statut = 'désisté'
         sauver(etat)
         return { ok: true }
+      }
+      if (corps.action === 'marquer-recu-envoye') {
+        exigerAuthCaravanes(opts)
+        const inscription = etat.inscriptions.find((i) => i.id === Number(corps.inscription_id))
+        if (!inscription || inscription.statut !== 'payé') {
+          erreur('Reçu non marqué : cette personne n’est pas marquée payée.')
+        }
+        inscription.recu_envoye_le = new Date().toISOString()
+        sauver(etat)
+        return { ok: true, recu_envoye_le: inscription.recu_envoye_le }
       }
       if (corps.action === 'marquer-paye' || corps.action === 'remettre-en-attente' || corps.action === 'retirer') {
         exigerAuthCaravanes(opts)

@@ -1869,6 +1869,26 @@ a.bouton-discret {
   border-color: #0f7a3f;
 }
 
+/* Badge « ✓ Reçu envoyé le ... » (v34) et bouton secondaire
+   « Renvoyer le reçu » quand le reçu a déjà été envoyé. */
+.badge-recu-envoye {
+  background: #128c4a;
+  color: #ffffff;
+  white-space: normal;
+}
+
+.bouton-whatsapp-secondaire {
+  color: #0f5c33;
+  background: #e4f5ec;
+  border-color: #128c4a;
+}
+
+.bouton-whatsapp-secondaire:hover {
+  color: #0f5c33;
+  background: #d2eedd;
+  border-color: #0f7a3f;
+}
+
 .recu-apercu {
   text-align: center;
   margin: 16px 0;
