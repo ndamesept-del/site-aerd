@@ -91,6 +91,27 @@ function jetonLocalCaravanes() {
   return hachageSimple(MOT_DE_PASSE_DEV_CARAVANES + ':caravanes')
 }
 
+// Code du lien de reçu, mode local seulement : même idée que côté
+// serveur (code opaque propre à l'inscription), en plus simple.
+function codeRecuLocal(inscription) {
+  const tel9 = String(inscription.telephone || '').replace(/\D/g, '').slice(-9)
+  let code = ''
+  for (let k = 0; k < 5; k++) {
+    code += hachageSimple(
+      (k * 7919) + ':' + MOT_DE_PASSE_DEV_CARAVANES + ':recu:' + inscription.id + ':' + inscription.caravane_id + ':' + tel9
+    ).replace('local-', '').padStart(8, '0')
+  }
+  return code.slice(0, 40)
+}
+
+function aCartePayeeLocal(etat, inscription) {
+  const tel9 = String(inscription.telephone || '').replace(/\D/g, '').slice(-9)
+  if (tel9.length < 9) return false
+  return etat.membres.some(
+    (m) => m.carte_payee && String(m.telephone || '').replace(/\D/g, '').slice(-9) === tel9
+  )
+}
+
 function exigerAuthCaravanes(opts) {
   if (!opts.jetonCaravanes || opts.jetonCaravanes !== jetonLocalCaravanes()) {
     const e = new Error('Accès refusé. Entre le mot de passe des caravanes.')
@@ -133,6 +154,7 @@ function avecChauffeur(etat, c) {
     lieu_depart: c.lieu_depart || null,
     numero_wave_responsable: c.numero_wave_responsable,
     montant_fcfa: c.montant_fcfa == null ? null : Number(c.montant_fcfa),
+    reduction_carte: c.reduction_carte == null ? 0 : Number(c.reduction_carte),
     nombre_places: c.nombre_places == null ? null : Number(c.nombre_places),
     exemple: !!c.exemple,
     chauffeur: ch ? { prenom: ch.prenom, nom: ch.nom, telephone: ch.telephone } : null
@@ -231,7 +253,9 @@ export const local = {
                   nom: i.nom,
                   telephone: i.telephone,
                   statut: i.statut,
-                  exemple: !!i.exemple
+                  exemple: !!i.exemple,
+                  a_carte_payee: aCartePayeeLocal(etat, i),
+                  code_recu: i.statut === 'payé' ? codeRecuLocal(i) : null
                 }))
             }))
           }
@@ -250,6 +274,14 @@ export const local = {
                 .map((i) => ({ prenom: i.prenom, nom: i.nom, statut: i.statut }))
             }))
         }
+      }
+      if ((opts.methode || 'GET') === 'PUT') {
+        exigerAuthCaravanes(opts)
+        const caravane = etat.caravanes.find((c) => c.id === Number(corps.id))
+        if (!caravane) erreur('Caravane introuvable.')
+        caravane.reduction_carte = Math.trunc(Number(corps.reduction_carte || 0))
+        sauver(etat)
+        return { ok: true, reduction_carte: caravane.reduction_carte }
       }
       if ((opts.methode || 'GET') === 'DELETE') {
         exigerAuthCaravanes(opts)
@@ -292,9 +324,42 @@ export const local = {
         })
       }
       const id = etat.seq.caravane++
-      etat.caravanes.push({ id, date_depart, heure_depart, destination, lieu_depart: lieu_depart || null, chauffeur_id, numero_wave_responsable: numero_wave, montant_fcfa, nombre_places, exemple: false })
+      etat.caravanes.push({ id, date_depart, heure_depart, destination, lieu_depart: lieu_depart || null, chauffeur_id, numero_wave_responsable: numero_wave, montant_fcfa, nombre_places, reduction_carte: Math.trunc(Number(corps.reduction_carte || 0)), exemple: false })
       sauver(etat)
       return { caravane: avecChauffeur(etat, etat.caravanes.find((c) => c.id === id)) }
+    }
+
+    if (nom === 'recu') {
+      const code = nettoyerTexte(params.code).toLowerCase()
+      const inscription = etat.inscriptions.find(
+        (i) => i.statut === 'payé' && codeRecuLocal(i) === code
+      )
+      if (!inscription) {
+        const e = new Error('Reçu introuvable. Vérifie le lien reçu par WhatsApp, ou contacte le bureau.')
+        e.status = 404
+        throw e
+      }
+      const caravane = etat.caravanes.find((c) => c.id === inscription.caravane_id)
+      const montant = caravane.montant_fcfa == null ? null : Number(caravane.montant_fcfa)
+      const reductionBrute = Number(caravane.reduction_carte || 0)
+      const reduction =
+        aCartePayeeLocal(etat, inscription) && montant != null && reductionBrute > 0 && montant > reductionBrute
+          ? reductionBrute
+          : 0
+      const tel9 = String(inscription.telephone || '').replace(/\D/g, '').slice(-9)
+      return {
+        recu: {
+          prenom: inscription.prenom,
+          nom: inscription.nom,
+          destination: caravane.destination,
+          date_depart: caravane.date_depart,
+          heure_depart: caravane.heure_depart || '08:00',
+          lieu_depart: caravane.lieu_depart || lieuDepartParDefaut(caravane.destination),
+          montant_paye: montant == null ? null : montant - reduction,
+          reduction_carte: reduction,
+          telephone_masque: tel9.length >= 9 ? tel9.slice(0, 2) + ' *** ** ' + tel9.slice(-2) : '—'
+        }
+      }
     }
 
     if (nom === 'inscriptions') {

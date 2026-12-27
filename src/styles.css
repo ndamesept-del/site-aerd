@@ -1848,3 +1848,36 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+/* Bouton « Envoyer le reçu par WhatsApp » (bureau caravanes) et
+   aperçu du reçu sur la page publique /mon-recu. */
+a.bouton-discret {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.bouton-whatsapp {
+  color: #ffffff;
+  background: #128c4a;
+  border-color: #128c4a;
+}
+
+.bouton-whatsapp:hover {
+  color: #ffffff;
+  background: #0f7a3f;
+  border-color: #0f7a3f;
+}
+
+.recu-apercu {
+  text-align: center;
+  margin: 16px 0;
+}
+
+.recu-apercu img {
+  max-width: min(420px, 100%);
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  box-shadow: var(--ombre-forte);
+}

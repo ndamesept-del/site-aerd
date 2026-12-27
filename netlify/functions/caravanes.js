@@ -10,7 +10,7 @@
 //   numero_wave_responsable, montant_fcfa?, nombre_places? (null = illimité), chauffeur_id? ,
 //   nouveau_chauffeur? { prenom, nom, telephone } }
 import { getPool, reponse, erreur, pasDeBase, lireCorps, nettoyerTexte } from './db.js'
-import { jetonCaravanesValide, nonAutoriseCaravanes } from './auth.js'
+import { jetonCaravanesValide, nonAutoriseCaravanes, creerCodeRecu } from './auth.js'
 
 // Lieu de départ par défaut, selon la destination (même règle que
 // lieuDepartParDefaut dans src/data.js, recopiée ici car les fonctions
@@ -87,7 +87,15 @@ export async function handler(event) {
           const caravane = avecChauffeur(ligne)
           caravanes.push({
             ...caravane,
-            inscriptions: ins.rows.map((i) => ({ ...i, a_carte_payee: !!i.a_carte_payee })),
+            // code_recu : seulement pour les payés, seulement dans la
+            // réponse bureau protégée par le jeton caravanes. Il sert
+            // au bouton « Envoyer le reçu par WhatsApp » : le lien
+            // /mon-recu?code=... ouvre le reçu de cette personne.
+            inscriptions: ins.rows.map((i) => ({
+              ...i,
+              a_carte_payee: !!i.a_carte_payee,
+              code_recu: i.statut === 'payé' ? creerCodeRecu({ ...i, caravane_id: ligne.id }) : null
+            })),
             inscrits: ins.rows.filter((i) => i.statut !== 'désisté').length,
             places_restantes: caravane.nombre_places == null ? null : Math.max(0, caravane.nombre_places - ins.rows.filter((i) => i.statut !== 'désisté').length)
           })

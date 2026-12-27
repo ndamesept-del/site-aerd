@@ -3,6 +3,7 @@ import { formatDate, formatHeure, formatMontant, lieuDepartParDefaut, normaliser
 import { api } from '../api.js'
 import Modale from '../components/Modale.jsx'
 import { telechargerCsv, nomFichierPropre } from '../exportCsv.js'
+import { telechargerRecu, telephoneMasque } from '../recu.js'
 
 // Réduction carte : propre à chaque caravane, activée par le bureau
 // (reduction_carte, 0 = pas de réduction sur cette caravane). Le badge
@@ -20,68 +21,17 @@ function montantDu(caravane, inscription) {
     : caravane.montant_fcfa
 }
 
-// Reçu de paiement : image PNG générée dans le navigateur, sans
-// dépendance. Le serveur a déjà vérifié le téléphone et le statut payé.
-function telechargerRecuPng(recu) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 900
-  canvas.height = 1150
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, 900, 1150)
-  ctx.strokeStyle = '#1d4ed8'
-  ctx.lineWidth = 6
-  ctx.strokeRect(24, 24, 852, 1102)
-  const centre = (texte, y, police, couleur) => {
-    ctx.font = police
-    ctx.fillStyle = couleur
-    ctx.textAlign = 'center'
-    ctx.fillText(texte, 450, y)
-  }
-  const ligne = (etiquette, valeur, y) => {
-    ctx.textAlign = 'left'
-    ctx.font = '30px sans-serif'
-    ctx.fillStyle = '#555555'
-    ctx.fillText(etiquette, 90, y)
-    ctx.font = 'bold 32px sans-serif'
-    ctx.fillStyle = '#111111'
-    ctx.fillText(String(valeur || '—'), 90, y + 44)
-  }
-  const dessiner = () => {
-    centre('AERD', 210, 'bold 64px sans-serif', '#1d4ed8')
-    centre('Amicale des étudiants ressortissants', 258, '28px sans-serif', '#444444')
-    centre('de Diourbel et Bambey à l’UAM', 296, '28px sans-serif', '#444444')
-    centre('REÇU DE PAIEMENT — CARAVANE', 372, 'bold 38px sans-serif', '#111111')
-    let y = 470
-    ligne('Nom', recu.prenom + ' ' + recu.nom, y); y += 110
-    ligne('Destination', recu.destination, y); y += 110
-    ligne('Départ', formatDate(recu.date_depart) + ' à ' + formatHeure(recu.heure_depart), y); y += 110
-    if (recu.lieu_depart) { ligne('Lieu de départ', recu.lieu_depart, y); y += 110 }
-    ligne('Montant payé', recu.montant_paye == null ? '—' : formatMontant(recu.montant_paye) + (recu.reduction_carte ? ' (carte de membre, -' + formatMontant(recu.reduction_carte) + ')' : ''), y); y += 110
-    ligne('Téléphone', recu.telephone_masque, y); y += 110
-    centre('✓ PAYÉ', y + 10, 'bold 54px sans-serif', '#15803d')
-    centre('Reçu généré le ' + new Date().toLocaleDateString('fr-FR'), 1060, '26px sans-serif', '#666666')
-    const a = document.createElement('a')
-    a.href = canvas.toDataURL('image/png')
-    a.download = 'recu-' + (recu.prenom + '-' + recu.nom + '-' + recu.destination).replace(/\s+/g, '-').toLowerCase() + '.png'
-    a.click()
-  }
-  const logo = new Image()
-  logo.onload = () => { ctx.drawImage(logo, 390, 48, 120, 120); dessiner() }
-  logo.onerror = dessiner
-  logo.src = '/Logo_AERD_UAM.png'
-}
-
-
-function telephoneMasque(telephone) {
-  const chiffres = String(telephone || '').replace(/\D/g, '')
-  const tel9 = chiffres.slice(-9)
-  return tel9.length >= 9 ? tel9.slice(0, 2) + ' *** ** ' + tel9.slice(-2) : '—'
-}
-
+// Reçu de paiement : nouveau design bleu marine et doré, comme la
+// carte de membre (voir src/recu.js). Deux façons de l'envoyer :
+// - « Envoyer le reçu par WhatsApp » : ouvre WhatsApp sur la
+//   conversation de la personne, texte déjà écrit avec le lien de
+//   son reçu. Le responsable appuie seulement sur envoyer, la
+//   personne clique le lien et télécharge son reçu directement.
+// - « Reçu (image) » : télécharge l'image ici, comme avant, si le
+//   bureau veut l'envoyer lui-même en pièce jointe.
 function telechargerRecuBureau(caravane, inscription) {
   const reduction = inscription.a_carte_payee ? reductionCaravane(caravane) : 0
-  telechargerRecuPng({
+  telechargerRecu({
     prenom: inscription.prenom,
     nom: inscription.nom,
     destination: caravane.destination,
@@ -92,6 +42,22 @@ function telechargerRecuBureau(caravane, inscription) {
     reduction_carte: reduction,
     telephone_masque: telephoneMasque(inscription.telephone)
   })
+}
+
+// Lien WhatsApp vers la personne, avec le texte et le lien du reçu
+// déjà écrits. Le numéro vient de l'inscription : 9 chiffres du
+// Sénégal, on ajoute l'indicatif 221 si besoin.
+function lienWhatsAppRecu(caravane, inscription) {
+  if (!inscription.code_recu) return null
+  const chiffres = String(inscription.telephone || '').replace(/\D/g, '')
+  const numero = chiffres.startsWith('221') ? chiffres : '221' + chiffres.slice(-9)
+  const lienRecu = window.location.origin + '/mon-recu?code=' + inscription.code_recu
+  const texte =
+    'Bonjour ' + inscription.prenom + ', ton paiement pour la caravane ' + caravane.destination +
+    ' du ' + formatDate(caravane.date_depart) + ' à ' + formatHeure(caravane.heure_depart) +
+    ' est confirmé. Télécharge ton reçu ici : ' + lienRecu +
+    ' — AERD / UAM'
+  return 'https://wa.me/' + numero + '?text=' + encodeURIComponent(texte)
 }
 
 function badgeStatut(statut) {
@@ -436,9 +402,11 @@ export default function BureauCaravanes({ onAccesRefuse }) {
       <h3>Caravanes</h3>
       <p>
         Crée la caravane ici : les membres s’inscrivent ensuite tout seuls sur le site public.
-        Quand un membre a payé par Wave ou Orange Money, coche « Payé ». Si tu marques quelqu’un
-        payé par erreur, « Remettre en attente » corrige sans le retirer de la liste. Si quelqu’un
-        se désiste, retire-le de la liste.
+        Quand un membre a payé par Wave ou Orange Money, coche « Payé », puis « Envoyer le reçu par
+        WhatsApp » : WhatsApp s’ouvre sur sa conversation, le texte et le lien de son reçu sont déjà
+        écrits, tu appuies seulement sur envoyer. Si tu marques quelqu’un payé par erreur,
+        « Remettre en attente » corrige sans le retirer de la liste, et son lien de reçu cesse de
+        fonctionner. Si quelqu’un se désiste, retire-le de la liste.
       </p>
 
       <div className="banniere-avertissement">
@@ -701,13 +669,23 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                       )}
                     </div>
                     <div className="actions-ligne">
+                      {i.statut === 'payé' && lienWhatsAppRecu(c, i) && (
+                        <a
+                          className="bouton-discret bouton-whatsapp"
+                          href={lienWhatsAppRecu(c, i)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Envoyer le reçu par WhatsApp
+                        </a>
+                      )}
                       {i.statut === 'payé' && (
                         <button
                           type="button"
                           className="bouton-discret"
                           onClick={() => telechargerRecuBureau(c, i)}
                         >
-                          Reçu
+                          Reçu (image)
                         </button>
                       )}
                       {i.statut === 'payé' && (

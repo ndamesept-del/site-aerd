@@ -121,6 +121,7 @@ export const api = {
   caravanesPubliques: () => appel('caravanes'),
   maCarte: (donnees) => appel('ma-carte', { methode: 'POST', corps: donnees }),
   monParrain: (donnees) => appel('mon-parrain', { methode: 'POST', corps: donnees }),
+  monRecu: (code) => appel('recu', { params: { code } }),
   inscrire: (donnees) => appel('inscriptions', { methode: 'POST', corps: { action: 'inscrire', ...donnees } }),
   desister: (donnees) => appel('inscriptions', { methode: 'POST', corps: { action: 'desister', ...donnees } }),
 

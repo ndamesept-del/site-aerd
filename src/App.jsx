@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Accueil from './pages/Accueil.jsx'
 import MaCarte from './pages/MaCarte.jsx'
 import MonParrain from './pages/MonParrain.jsx'
+import MonRecu from './pages/MonRecu.jsx'
 import VerifierCarte from './pages/VerifierCarte.jsx'
 import CaravanesPubliques from './pages/CaravanesPubliques.jsx'
 import CotisationsDons from './pages/CotisationsDons.jsx'
@@ -18,6 +19,9 @@ const CHEMINS = {
   '/index.html': 'accueil',
   '/ma-carte': 'carte',
   '/mon-parrain': 'parrain',
+  // Page du reçu caravane, ouverte depuis le lien WhatsApp du bureau.
+  // Pas d'onglet dans le menu : on y arrive seulement par le lien.
+  '/mon-recu': 'recu',
   '/verifier-carte': 'verifier',
   '/caravanes': 'caravanes',
   '/cotisations-dons': 'cotisations',
@@ -125,6 +129,7 @@ export default function App() {
         {page === 'accueil' && <Accueil aller={aller} />}
         {page === 'carte' && <MaCarte />}
         {page === 'parrain' && <MonParrain />}
+        {page === 'recu' && <MonRecu />}
         {page === 'verifier' && <VerifierCarte />}
         {page === 'caravanes' && <CaravanesPubliques />}
         {page === 'cotisations' && <CotisationsDons />}

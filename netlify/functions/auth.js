@@ -144,3 +144,27 @@ export function nonAutoriseBudget() {
     body: JSON.stringify({ error: 'Accès refusé. Entre le mot de passe du budget.' })
   }
 }
+
+// Code du lien de reçu caravane (envoyé par WhatsApp par le bureau).
+// Code opaque de 40 caractères, signé côté serveur avec le mot de
+// passe des caravanes : impossible à deviner, aucun identifiant
+// séquentiel visible dans le lien, et aucun SQL nécessaire. Le code
+// seul ne suffit pas : la fonction recu.js vérifie aussi, à chaque
+// ouverture, que l'inscription est toujours marquée « payé ». Si le
+// bureau remet la personne en attente ou la retire, le lien cesse
+// donc de fonctionner tout seul.
+export function creerCodeRecu(inscription) {
+  const tel9 = String(inscription.telephone || '').replace(/\D/g, '').slice(-9)
+  return crypto
+    .createHmac('sha256', motDePasseCaravanes())
+    .update('recu-caravane:' + inscription.id + ':' + inscription.caravane_id + ':' + tel9)
+    .digest('hex')
+    .slice(0, 40)
+}
+
+export function codeRecuValide(code, inscription) {
+  const fourni = Buffer.from(String(code || ''))
+  const attendu = Buffer.from(creerCodeRecu(inscription))
+  if (fourni.length !== attendu.length) return false
+  return crypto.timingSafeEqual(fourni, attendu)
+}
