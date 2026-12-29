@@ -146,6 +146,9 @@ export const api = {
   creerCaravane: (donnees) => appel('caravanes', { methode: 'POST', corps: donnees, auth: true, caravanes: true }),
   modifierReductionCaravane: (id, reduction_carte) =>
     appel('caravanes', { methode: 'PUT', corps: { id, reduction_carte }, auth: true, caravanes: true }),
+  // Changer le nombre de places d'une caravane déjà créée (null = illimité).
+  modifierPlacesCaravane: (id, nombre_places) =>
+    appel('caravanes', { methode: 'PUT', corps: { id, nombre_places }, auth: true, caravanes: true }),
   supprimerCaravane: (id) => appel('caravanes', { methode: 'DELETE', corps: { id }, auth: true, caravanes: true }),
   membres: (q = '') => appel('membres', { auth: true, params: q ? { q } : null }),
   parrainageListe: () => appel('parrainage', { auth: true }),

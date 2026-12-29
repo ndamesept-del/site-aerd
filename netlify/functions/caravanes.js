@@ -215,29 +215,57 @@ export async function handler(event) {
     }
   }
 
-  // Activer / désactiver la réduction carte sur une caravane existante.
+  // Modifier une caravane existante : réduction carte et/ou nombre de
+  // places (v35). On ne touche qu'aux champs présents dans le corps,
+  // pour que changer les places n'écrase pas la réduction, et
+  // inversement. Le nombre de places peut être mis SOUS le nombre
+  // d'inscrits actuels (ex : bus de 57 places, 58 déjà inscrits) :
+  // les inscriptions se ferment tout de suite, mais personne n'est
+  // supprimé automatiquement, le bureau gère les personnes en trop.
+  // nombre_places vide ou null = illimité.
   if (event.httpMethod === 'PUT') {
     if (!jetonCaravanesValide(event)) return nonAutoriseCaravanes()
     const corps = lireCorps(event)
     const id = Number(corps.id)
-    const reduction_carte =
-      corps.reduction_carte === '' || corps.reduction_carte == null
-        ? 0
-        : Math.trunc(Number(corps.reduction_carte))
     if (!id) return erreur('Caravane introuvable.', 400)
-    if (!Number.isFinite(reduction_carte) || reduction_carte < 0) {
-      return erreur('La réduction carte doit être un nombre positif, en FCFA, ou 0 pour aucune réduction.', 400)
+    const champs = []
+    const valeurs = [id]
+    const retour = { ok: true }
+    if ('reduction_carte' in corps) {
+      const reduction_carte =
+        corps.reduction_carte === '' || corps.reduction_carte == null
+          ? 0
+          : Math.trunc(Number(corps.reduction_carte))
+      if (!Number.isFinite(reduction_carte) || reduction_carte < 0) {
+        return erreur('La réduction carte doit être un nombre positif, en FCFA, ou 0 pour aucune réduction.', 400)
+      }
+      valeurs.push(reduction_carte)
+      champs.push('reduction_carte = $' + valeurs.length)
+      retour.reduction_carte = reduction_carte
     }
+    if ('nombre_places' in corps) {
+      const nombre_places =
+        corps.nombre_places === '' || corps.nombre_places == null
+          ? null
+          : Math.trunc(Number(corps.nombre_places))
+      if (nombre_places != null && (!Number.isFinite(nombre_places) || nombre_places < 1)) {
+        return erreur('Le nombre de places doit être un nombre entier positif, ou vide pour illimité.', 400)
+      }
+      valeurs.push(nombre_places)
+      champs.push('nombre_places = $' + valeurs.length)
+      retour.nombre_places = nombre_places
+    }
+    if (champs.length === 0) return erreur('Rien à modifier.', 400)
     try {
       const res = await pool.query(
-        'UPDATE caravanes SET reduction_carte = $2 WHERE id = $1 RETURNING id',
-        [id, reduction_carte]
+        'UPDATE caravanes SET ' + champs.join(', ') + ' WHERE id = $1 RETURNING id',
+        valeurs
       )
       if (res.rows.length === 0) return erreur('Caravane introuvable.', 404)
-      return reponse(200, { ok: true, reduction_carte })
+      return reponse(200, retour)
     } catch (e) {
       console.error(e)
-      return erreur('Impossible de modifier la réduction de cette caravane.')
+      return erreur('Impossible de modifier cette caravane.')
     }
   }
 

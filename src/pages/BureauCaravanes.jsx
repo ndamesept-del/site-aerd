@@ -329,6 +329,9 @@ export default function BureauCaravanes({ onAccesRefuse }) {
   // Recherche dans la liste des inscrits, une par caravane :
   // { [caravane_id]: texte } pour retrouver vite qui a payé.
   const [recherches, setRecherches] = useState({})
+  // Nombre de places en cours de saisie, une valeur par caravane :
+  // { [caravane_id]: texte }. Absent = on affiche la limite actuelle.
+  const [placesSaisies, setPlacesSaisies] = useState({})
 
   const charger = async () => {
     setErreur('')
@@ -421,6 +424,49 @@ export default function BureauCaravanes({ onAccesRefuse }) {
     } catch (err) {
       if (err.status === 401 && onAccesRefuse) { onAccesRefuse(); return }
       setErreur(err.message || 'Impossible de modifier la réduction de cette caravane.')
+    } finally { setActionEnCours(null) }
+  }
+
+  // Changer le nombre de places d'une caravane déjà créée (v35) :
+  // ex. créée à 60 places, le bus n'en prend que 57. On peut mettre
+  // la limite sous le nombre d'inscrits actuels : les inscriptions
+  // se ferment tout de suite, mais personne n'est supprimé
+  // automatiquement. Champ vide = illimité.
+  const changerPlaces = async (c) => {
+    const saisie = placesSaisies[c.id] != null
+      ? placesSaisies[c.id]
+      : c.nombre_places == null ? '' : String(c.nombre_places)
+    const nouvelle = String(saisie).trim() === '' ? null : Number(saisie)
+    if (nouvelle != null && (!Number.isInteger(nouvelle) || nouvelle < 1)) {
+      setErreur('Le nombre de places doit être un nombre entier positif, ou vide pour illimité.')
+      return
+    }
+    const actifs = (c.inscriptions || []).filter((i) => i.statut !== 'désisté').length
+    setErreur(''); setMessage('')
+    setActionEnCours('places-' + c.id)
+    try {
+      await api.modifierPlacesCaravane(c.id, nouvelle)
+      if (nouvelle == null) {
+        setMessage('Caravane ' + c.destination + ' : nombre de places illimité, les inscriptions sont ouvertes.')
+      } else if (nouvelle <= actifs) {
+        const enTrop = actifs - nouvelle
+        setMessage(
+          'Caravane ' + c.destination + ' limitée à ' + nouvelle + ' place(s) : les inscriptions sont ' +
+          'maintenant fermées. Attention, il y a déjà ' + actifs + ' inscrit(s)' +
+          (enTrop > 0 ? ', soit ' + enTrop + ' personne(s) en trop' : '') +
+          '. Personne n’a été supprimé automatiquement : le bureau doit contacter ' +
+          (enTrop > 0 ? 'les personnes en trop et les retirer de la liste si besoin.' : 'personne, la caravane est juste complète.')
+        )
+      } else {
+        setMessage(
+          'Caravane ' + c.destination + ' limitée à ' + nouvelle + ' place(s) : il reste ' +
+          (nouvelle - actifs) + ' place(s), les inscriptions sont ouvertes.'
+        )
+      }
+      charger()
+    } catch (err) {
+      if (err.status === 401 && onAccesRefuse) { onAccesRefuse(); return }
+      setErreur(err.message || 'Impossible de changer le nombre de places de cette caravane.')
     } finally { setActionEnCours(null) }
   }
 
@@ -656,13 +702,50 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                       : 'Activer la réduction carte de 500 FCFA sur cette caravane'}
                   </button>
                 </div>
-                {c.nombre_places != null && (
-                  <p className="ligne">
-                    <span className="etiquette">Places :</span>{' '}
-                    <strong>{actifs.length} / {c.nombre_places}</strong>
-                    {actifs.length >= c.nombre_places ? ' — Caravane complète' : ' — ' + (c.nombre_places - actifs.length) + ' place(s) restante(s)'}
-                  </p>
-                )}
+                <p className="ligne">
+                  <span className="etiquette">Places :</span>{' '}
+                  {c.nombre_places != null ? (
+                    <>
+                      <strong>{actifs.length} / {c.nombre_places}</strong>
+                      {actifs.length > c.nombre_places
+                        ? ' — ' + (actifs.length - c.nombre_places) + ' inscrit(s) en trop, inscriptions fermées'
+                        : actifs.length >= c.nombre_places
+                          ? ' — Caravane complète, inscriptions fermées'
+                          : ' — ' + (c.nombre_places - actifs.length) + ' place(s) restante(s)'}
+                    </>
+                  ) : (
+                    <strong>{actifs.length} inscrit(s), places illimitées</strong>
+                  )}
+                </p>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 8px' }}>
+                  <div className="champ" style={{ marginBottom: 0 }}>
+                    <label htmlFor={'caravane-places-' + c.id} style={{ display: 'none' }}>
+                      Nombre de places de la caravane {c.destination}
+                    </label>
+                    <input
+                      id={'caravane-places-' + c.id}
+                      type="number"
+                      min="1"
+                      step="1"
+                      style={{ width: 110, minHeight: 44, padding: '8px 12px' }}
+                      value={placesSaisies[c.id] != null ? placesSaisies[c.id] : c.nombre_places == null ? '' : String(c.nombre_places)}
+                      onChange={(e) => setPlacesSaisies({ ...placesSaisies, [c.id]: e.target.value })}
+                      placeholder="Illimité"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="bouton bouton-secondaire"
+                    disabled={actionEnCours === 'places-' + c.id}
+                    onClick={() => changerPlaces(c)}
+                  >
+                    {actionEnCours === 'places-' + c.id ? 'Enregistrement…' : 'Changer le nombre de places'}
+                  </button>
+                </div>
+                <p className="aide" style={{ marginTop: 0 }}>
+                  Vide = illimité. Tu peux mettre moins que le nombre d’inscrits : les inscriptions se
+                  ferment tout de suite, mais personne n’est supprimé automatiquement.
+                </p>
                 <p className="compteurs">
                   <span>
                     <strong>{actifs.length}</strong> inscrit(s)

@@ -30,6 +30,8 @@ export default function BureauParrainage() {
   const [toutRegenerer, setToutRegenerer] = useState(false)
   const [apercu, setApercu] = useState(null)
   const [generationEnCours, setGenerationEnCours] = useState(false)
+  // Filleuls par parrain : quels parrains sont dépliés (clé = téléphone).
+  const [parrainsOuverts, setParrainsOuverts] = useState({})
 
   const charger = async () => {
     setCharge(true)
@@ -61,10 +63,15 @@ export default function BureauParrainage() {
       parrains[cle] = {
         nom: m.parrain_prenom && m.parrain_nom ? m.parrain_prenom + ' ' + m.parrain_nom : 'Parrain inconnu',
         telephone: m.parrain_telephone,
-        nombre: 0
+        nombre: 0,
+        filleuls: []
       }
     }
     parrains[cle].nombre += 1
+    parrains[cle].filleuls.push(m)
+  }
+  for (const p of Object.values(parrains)) {
+    p.filleuls.sort((a, b) => (a.nom + ' ' + a.prenom).localeCompare(b.nom + ' ' + b.prenom, 'fr'))
   }
   const resumeParrains = Object.values(parrains).sort((a, b) => b.nombre - a.nombre || a.nom.localeCompare(b.nom, 'fr'))
   // Les filleuls sont les nouveaux en L1 ; les parrains sont en L2 et plus.
@@ -263,17 +270,42 @@ export default function BureauParrainage() {
       {resumeParrains.length > 0 && (
         <div style={{ marginTop: 20 }}>
           <h3>Filleuls par parrain</h3>
-          {resumeParrains.map((p) => (
-            <div className="rangee" key={p.telephone}>
-              <div className="nom">{p.nom}</div>
-              <div className="details">
-                <a href={'tel:' + String(p.telephone).replace(/\s/g, '')}>{p.telephone}</a>
+          {resumeParrains.map((p) => {
+            const cle = String(p.telephone).replace(/\s/g, '')
+            const ouvert = !!parrainsOuverts[cle]
+            return (
+              <div className="rangee" key={p.telephone}>
+                <div className="nom">{p.nom}</div>
+                <div className="details">
+                  <a href={'tel:' + cle}>{p.telephone}</a>
+                </div>
+                <div className="details">
+                  {p.nombre} filleul{p.nombre > 1 ? 's' : ''}
+                </div>
+                <div className="actions-ligne">
+                  <button
+                    type="button"
+                    className="bouton-discret"
+                    aria-expanded={ouvert}
+                    onClick={() =>
+                      setParrainsOuverts((avant) => ({ ...avant, [cle]: !avant[cle] }))
+                    }
+                  >
+                    {ouvert ? 'Masquer ses filleuls' : 'Voir ses filleuls'}
+                  </button>
+                </div>
+                {ouvert &&
+                  p.filleuls.map((f) => (
+                    <div className="details" key={f.id} style={{ marginLeft: 16, marginTop: 4 }}>
+                      • <strong>{f.prenom} {f.nom}</strong>{' '}
+                      <a href={'tel:' + String(f.telephone).replace(/\s/g, '')}>{f.telephone}</a>
+                      {f.niveau ? ' · ' + f.niveau : ''}
+                      {f.ufr_departement ? ' · ' + f.ufr_departement : ''}
+                    </div>
+                  ))}
               </div>
-              <div className="details">
-                {p.nombre} filleul{p.nombre > 1 ? 's' : ''}
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 

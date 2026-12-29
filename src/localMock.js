@@ -280,9 +280,27 @@ export const local = {
         exigerAuthCaravanes(opts)
         const caravane = etat.caravanes.find((c) => c.id === Number(corps.id))
         if (!caravane) erreur('Caravane introuvable.')
-        caravane.reduction_carte = Math.trunc(Number(corps.reduction_carte || 0))
+        // Comme côté serveur : on ne touche qu'aux champs présents.
+        // nombre_places peut passer sous le nombre d'inscrits : les
+        // inscriptions se ferment, personne n'est supprimé.
+        const retour = { ok: true }
+        if ('reduction_carte' in corps) {
+          caravane.reduction_carte = Math.trunc(Number(corps.reduction_carte || 0))
+          retour.reduction_carte = caravane.reduction_carte
+        }
+        if ('nombre_places' in corps) {
+          const nombre_places =
+            corps.nombre_places === '' || corps.nombre_places == null
+              ? null
+              : Math.trunc(Number(corps.nombre_places))
+          if (nombre_places != null && (!Number.isFinite(nombre_places) || nombre_places < 1)) {
+            erreur('Le nombre de places doit être un nombre entier positif, ou vide pour illimité.')
+          }
+          caravane.nombre_places = nombre_places
+          retour.nombre_places = nombre_places
+        }
         sauver(etat)
-        return { ok: true, reduction_carte: caravane.reduction_carte }
+        return retour
       }
       if ((opts.methode || 'GET') === 'DELETE') {
         exigerAuthCaravanes(opts)
