@@ -332,6 +332,13 @@ export default function BureauCaravanes({ onAccesRefuse }) {
   // Nombre de places en cours de saisie, une valeur par caravane :
   // { [caravane_id]: texte }. Absent = on affiche la limite actuelle.
   const [placesSaisies, setPlacesSaisies] = useState({})
+  // Listes d'inscrits repliées par caravane (v35, demande de Ndame le
+  // 1er janvier 2027) : { [caravane_id]: true } si dépliée. Replié par
+  // défaut pour toutes, pour voir toutes les caravanes d'un coup d'œil
+  // sans défiler la longue liste de la première pour atteindre la
+  // deuxième. Le bouton « Voir les inscrits (N) » déplie seulement
+  // cette caravane, exactement comme avant à l'intérieur.
+  const [inscritsOuverts, setInscritsOuverts] = useState({})
 
   const charger = async () => {
     setErreur('')
@@ -769,6 +776,23 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                   </button>
                 </div>
 
+                <div className="actions" style={{ marginTop: 16 }}>
+                  <button
+                    type="button"
+                    className="bouton bouton-bleu bouton-plein"
+                    aria-expanded={!!inscritsOuverts[c.id]}
+                    onClick={() =>
+                      setInscritsOuverts({ ...inscritsOuverts, [c.id]: !inscritsOuverts[c.id] })
+                    }
+                  >
+                    {inscritsOuverts[c.id]
+                      ? 'Masquer les inscrits'
+                      : 'Voir les inscrits (' + actifs.length + ')'}
+                  </button>
+                </div>
+
+                {inscritsOuverts[c.id] && (
+                  <>
                 <h3 style={{ marginTop: 16 }}>Liste des inscrits</h3>
                 {actifs.length > 0 && (
                   <>
@@ -881,6 +905,8 @@ export default function BureauCaravanes({ onAccesRefuse }) {
                     {desistes.length} désistement(s) :{' '}
                     {desistes.map((i) => i.prenom + ' ' + i.nom).join(', ')}.
                   </p>
+                )}
+                  </>
                 )}
               </article>
             )
